@@ -15,10 +15,6 @@ fun refineForHuman(text: NaturalLanguageText, reader: HumanReader): NaturalLangu
 
     text.`remove redundant narration of knownContext`(knownContext)
     text.`structure and focus response around concerns`(concerns)
-    // Use plain wording without coined abbreviations (e.g. "直拼"); organize each sentence along
-    // the reader's linear attention and focus flow so the logic reads naturally at a glance.
-    // Avoid decorative bolding (especially `- **Label**: ...` bullets) unless emphasis is truly necessary.
-    text.`use plain wording, linear attention flow, and bold only when necessary`()
     return text
 }
 
@@ -29,11 +25,23 @@ fun refineForAi(text: NaturalLanguageText, agent: TargetAgent): NaturalLanguageT
     return text
 }
 
-/** Remove bloat while keeping useful info, design rationale, and natural readability. */
+/** Dedicated pass for human linear attention; keep author voice intact. */
+fun reviewLinearAttention(text: NaturalLanguageText, scope: Scope = text.fullScope) {
+    for (passage in text.`prose, lists, diagram labels, and table cells in`(scope)) {
+        // - split stacked or nested clauses only when they force backtracking (keep natural Chinese order)
+        // - replace opaque coined shorthand (e.g. "直拼", "防脑裂", "连即推") with plain words, keeping real identifiers and clear colloquialisms
+        // - where prescriptive rules lack why for the reader, add concise grounded causes/purposes from sources (skip summaries, descriptions, and intentionally terse notes)
+        // - remove decorative bolding (especially `- **Label**: ...` bullets) unless emphasis is truly necessary
+        passage.`rewrite along a cold reader's linear focus flow`()
+    }
+}
+
+/** Remove bloat while keeping useful info, rationale, voice, and linear readability. */
 fun ablateText(text: NaturalLanguageText, scope: Scope = text.fullScope) {
     for (passage in text.passagesIn(scope)) {
         val shortened = `Try removing or shortening without adding non-actionable negative statements`(passage)
-        if (shortened.`preserves useful info, causes/purposes, constraints, caveats, and linear readability`()) {
+        // Prefer linear clarity and authentic tone over byte count; preserve review/placeholder markers (e.g. FIXME:).
+        if (shortened.`preserves info, causes/purposes, author voice, markers, constraints, and clarity`()) {
             passage.replaceWith(shortened)
         }
     }
