@@ -15,6 +15,10 @@ fun refineForHuman(text: NaturalLanguageText, reader: HumanReader): NaturalLangu
 
     text.`remove redundant narration of knownContext`(knownContext)
     text.`structure and focus response around concerns`(concerns)
+    // Use plain wording without coined abbreviations (e.g. "直拼"); organize each sentence along
+    // the reader's linear attention and focus flow so the logic reads naturally at a glance.
+    // Avoid decorative bolding (especially `- **Label**: ...` bullets) unless emphasis is truly necessary.
+    text.`use plain wording, linear attention flow, and bold only when necessary`()
     return text
 }
 
@@ -25,11 +29,11 @@ fun refineForAi(text: NaturalLanguageText, agent: TargetAgent): NaturalLanguageT
     return text
 }
 
-/** Remove bloat while keeping all useful information and constraints. */
+/** Remove bloat while keeping useful info, design rationale, and natural readability. */
 fun ablateText(text: NaturalLanguageText, scope: Scope = text.fullScope) {
     for (passage in text.passagesIn(scope)) {
         val shortened = `Try removing or shortening without adding non-actionable negative statements`(passage)
-        if (shortened.`preserves useful info, necessary context, constraints, caveats, and clarity`()) {
+        if (shortened.`preserves useful info, causes/purposes, constraints, caveats, and linear readability`()) {
             passage.replaceWith(shortened)
         }
     }
