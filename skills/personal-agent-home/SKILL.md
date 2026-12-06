@@ -1,6 +1,6 @@
 ---
 name: personal-agent-home
-description: Use to edit the user's personal coding agent home configuration, especially AGENTS.md rules and skills, for Codex, OpenCode, Claude Code.
+description: Use to edit the user's personal coding agent home configuration, especially AGENTS.md rules and skills, for Codex, OpenCode, Claude Code, Antigravity.
 ---
 
 # Personal Agent Home
@@ -20,6 +20,7 @@ fun syncPersonalAgentHome(repoSkills: List<Path>, agents: List<CodingAgent>) {
     `Remove broken symlinks in`(sharedSkills)
 
     for (agent in agents) {
+        // Antigravity uses ~/.gemini/config/{AGENTS.md,skills} (not ~/.gemini/antigravity-cli/skills).
         val paths = `Discover agent-specific config paths`(agent)
         symlink(target = "$sharedHome/AGENTS.md", link = paths.rulesFile)
         symlink(target = sharedSkills, link = paths.skillsDir)
