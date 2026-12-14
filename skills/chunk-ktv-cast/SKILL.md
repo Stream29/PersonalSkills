@@ -6,7 +6,7 @@ description: Cast Linux PC screen and audio to a 纯K (ChunK KTV) room screen vi
 # ChunK KTV Cast
 
 ```kotlin
-@file:Import("../../devices/redmi-k90-max/SKILL.md")
+@file:Import("~/.agents/skills/redmi-k90-max/SKILL.md")
 
 fun castToChunK(room: String) {
     // Phone must already be on ChunK Wi-Fi and paired via WeChat QR (conn.dolphinstar.cn).
