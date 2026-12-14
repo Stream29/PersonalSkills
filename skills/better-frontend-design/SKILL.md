@@ -7,70 +7,81 @@ description: Use when designing, porting, or refining frontend, Wasm, desktop UI
 
 ```kotlin
 enum class FrontendDesignKeyword {
-    // Interaction & Visual Alignment
-    ReferenceParity, DomainSemanticAdaptation, TypographyHierarchy, CompactSpacing,
-    TreeIndentationPadding, SoftWrapNoScrollbarOverlap, SpecializedItemRendering,
-    CollapsibleHistory, MarkdownPipeline, BottomBarAndContextMenus,
-    LightDarkTheme, MultiScaleViewport,
+    // A: Grounding & Parity Contract
+    ReferenceParity, DomainSemanticAdaptation, BottomBarAndContextMenus,
 
-    // State & Data Flow Management
+    // T: Interaction & State Dynamics
     SingleSourceOfTruth, UnidirectionalDataFlow, DomainVsTransientUiState,
     NewVsActiveSessionBoundary, NonBlockingPagination, StreamingResponsiveness,
 
-    // Verification & Comparison
-    DiagramSubgraphDirection, MultiStateSideBySideCheck,
+    // V: Direct Visual Projection
+    DirectDomainProjection, TypographyHierarchy, CompactSpacing,
+    TreeIndentationPadding, SoftWrapNoScrollbarOverlap, SpecializedItemRendering,
+    CollapsibleHistory, MarkdownPipeline, SingleLineEllipsizedPreview,
+    EasyCopyKeyValues, LightDarkTheme, MultiScaleViewport, DiagramSubgraphDirection,
+
+    // Verification
+    MultiStateSideBySideCheck,
 }
 
-fun deliverFrontendDesign(change: UiChange, reference: ReferenceUi? = null): VerifiedUi {
-    // Hard rule: never use U+00B7 (MIDDLE DOT) as a separator in any authored UI or design
-    // artifact, including mockups, diagrams, status bars, summaries, tooltips, and fallback states.
-    // No exceptions for existing components or references; do not swap in a lookalike separator
-    // or strip the character from user content and verbatim data.
+fun deliverFrontendDesign(change: UiChange, reference: ReferenceUi? = null): UiDelivery {
+    // Hard rule (all authored UI/design artifacts: mockups, diagrams, status bars, summaries, tooltips, fallbacks;
+    // no exemptions for existing components or references): never use U+00B7 (MIDDLE DOT) as a separator,
+    // swap in lookalikes/other punctuation, or alter user content and verbatim data.
 
-    // Compare the existing action set, order, availability, confirmation, and focus across
-    // equivalent entry points. Adapt controls to the host, not the operation's semantics.
-    change.`inspect and reuse the closest in-product component and interaction contract`()
-
-    val peer = if (change.`introduces or changes a presentation pattern`()) {
-        // Prefer a mature peer solving the same user task in the same component and state.
-        // Inspect the running UI, an official screenshot/demo, or upstream rendering code.
-        // A product name, a generic style guide, or an unrelated screen is not a reference.
-        `Inspect a mature peer's equivalent UI before proposing or implementing the pattern`(change, reference)
-            ?: error("Report what you checked; do not proceed with the pattern without a verified reference.")
-    } else null
-    val examples = listOfNotNull(reference, peer).distinct()
-    for (example in examples) {
-        change.`record the exact screen, state, and evidence; separate 1-to-1 parity from domain adaptation`(example)
+    // 1. Grounding & parity contract (A):
+    //    When applicable, reuse closest in-product contract: preserve action set, order, availability, confirmation,
+    //    and focus across equivalent entries; adapt controls to the host, not operation semantics.
+    val peers = change.newOrChangedPresentationPatterns.mapNotNull { pattern ->
+        // Prefer a mature peer solving the same task, component, and state (running UI, official screenshot/demo, or upstream code;
+        // product names, generic style guides, and unrelated screens fail).
+        `inspect mature peer before proposing or implementing`(pattern, reference) ?: run {
+            change.`report checked sources and hold back unverified pattern and dependents`(pattern)
+            null
+        }
     }
+    if (change.unblockedWork.isEmpty()) return change.`stop blocked on peer evidence`()
+    // Record exact screen, state, and evidence: for `reference`, audit features, controls, and layout item-by-item without silent drops;
+    // for `peers`, scope strictly to each borrowed pattern.
+    val contract = change.`establish parity and interaction contract`(reference, peers)
 
-    if (change.`changes navigation, layout, or live content`()) {
-        change.`preserve unaffected selection, focus, reading position, and layout preferences`()
-    }
+    // 2. Interaction & state dynamics (T):
+    val states = change.`derive interaction states`(contract, FrontendDesignKeyword.entries)
+    if (change.`changes navigation, layout, or live content`())
+        states.`preserve unaffected selection, focus, reading position, and layout preferences`()
     if (change.`changes asynchronous states`()) {
-        // Acknowledge actions promptly. Do not duplicate a healthy state the UI already conveys.
-        // Ignore replies from superseded requests after switching, closing, or reopening.
-        change.`distinguish pending, loaded-empty, and failed states; offer a valid next action on failure`()
+        // Acknowledge promptly; ignore superseded replies after switching, closing, or reopening.
+        states.`distinguish pending, loaded-empty, and failed states; offer a valid next action on failure`()
     }
     if (change.`changes a grouped list or tree`()) {
-        // Derive parentage and action scope from stable IDs, not labels or indentation.
-        // Keep the control that reveals hidden children reachable after filtering.
-        change.`check sibling groups and repeated child labels through collapse, filter, and reload`()
+        // Parentage and action scope follow stable IDs (never labels/indentation); keep reveal controls reachable after filtering
+        // and identically labeled siblings distinguishable where users must choose.
+        states.`enforce tree identity and revealability invariants`()
     }
 
-    // Use the observed hierarchy: gap or line break for independent fields, natural wording
-    // or parentheses for qualifiers, columns or a labeled badge for metadata where appropriate.
-    // Preserve approved copy and behavior wherever compatible with the separator rule.
-    // Do not drop meaning or just substitute another punctuation mark.
-    change.`check and apply relevant concerns`(FrontendDesignKeyword.entries)
-    // Check shared formatters, localized strings, and generated content for literal, escaped,
-    // or encoded forms. For code changes, assert the intended grouping or text in a regression test.
-    change.`fix authored middle-dot separators in changed design artifacts and UI sources`()
-    // Exercise affected clients, themes, narrow widths, boundary inputs, and fallback states.
-    if (change.`changes an interaction or its hit targets`()) {
-        // Screenshots, mockups, and offscreen callbacks do not prove host input works.
-        change.`exercise trigger, completion, and cancellation or failure with real input at the product entry point`()
+    // 3. Direct visual projection (V) & sign-off:
+    //    Keep UI self-evident with minimal prose and body-size copy; omit redundant healthy states the UI already conveys; never wrap content in cards.
+    //    Replace cards and U+00B7 with observed hierarchy: gap/break for independent fields, wording/parentheses for qualifiers,
+    //    columns/labeled badge for metadata (preserve meaning and compatible approved copy/behavior).
+    val view = change.`project domain model, states, and parity into layout`(contract, states, FrontendDesignKeyword.entries)
+    val finalDesign = if (change.`needs layout or interaction sign-off`()) {
+        change.`preview interactive prototype in live browser flow and fold feedback`(contract, states, view)
+            ?: return change.`stop at draft`(view)
+    } else Triple(contract, states, view)
+
+    // 4. Apply & inverse live verification (obey execution authorization; report unexecuted/unrendered items as unverified):
+    change.`apply design`(finalDesign)
+    // Sweep changed artifacts, UI sources, shared formatters, localized strings, and generated content (literal, escaped, encoded).
+    change.`fix authored middle-dot separators`()
+    if (change.`changes grouping, separators, or displayed text in code`())
+        `assert intended grouping or text in a regression test when authorized`(change)
+    if (change.`changes a grouped list or tree`())
+        change.`check sibling groups and repeated child labels through collapse, filter, and reload`()
+    if (change.`changes interaction or hit targets`()) {
+        // Screenshots, mockups, and offscreen callbacks do not prove host input.
+        change.`exercise trigger, completion, and cancellation or failure with real product-entry input`()
     }
-    // Report unrendered states and untested inputs as unverified.
-    return change.`verify the separator rule and reference comparison in the live browser or renderer`(examples)
+    // Exercise affected clients, themes, viewport scales, narrow widths, boundary inputs, and fallback states.
+    return change.`verify grouping, separator rule, and contract parity in live browser or renderer`(finalDesign)
 }
 ```

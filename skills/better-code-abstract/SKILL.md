@@ -7,60 +7,66 @@ description: Use when reading, reviewing, designing, or refactoring APIs, specs,
 
 ```kotlin
 enum class CodeAbstractKeyword {
-    // Strategic & Boundaries
-    Domain, BoundedContext, SingleResponsibility, SpecVsImplBoundary,
+    // S: State & Identity
+    SingleSourceOfTruth, Entity, ValueObject, Aggregate, AggregateRoot, DomainEvent,
+
+    // T: Transitions & Lifecycles
+    ChannelVsRpcSymmetry, StructuredResourceLifecycle, DomainService, ApplicationService,
+
+    // P: Observations & Queries
+    FineGrainedQueryableSchema, Repository,
+
+    // Realization: Boundaries, Contracts & Simplicity
+    Domain, BoundedContext, SingleResponsibility, SpecVsImplBoundary, Module, DtoDoPo,
     Partnership, SharedKernel, CustomerSupplier, Conformist,
     AntiCorruptionLayer, OpenHostService, PublishedLanguage, SeparateWays,
-
-    // Tactical & State/Schema
-    Entity, ValueObject, Aggregate, AggregateRoot, DomainService, DomainEvent,
-    Module, Repository, ApplicationService, DtoDoPo,
-    SingleSourceOfTruth, FineGrainedQueryableSchema,
-
-    // Contracts & Simplicity
     MinimalOrthogonalPrimitives, ExtensionComposition, StatelessObjectOverBuilder,
-    ExplicitIntentNoArbitraryDefaults, ChannelVsRpcSymmetry,
-    ZeroPassThroughIndirection, StructuredResourceLifecycle,
+    ExplicitIntentNoArbitraryDefaults, ZeroPassThroughIndirection,
 }
 
 /** When reading, auditing, or reviewing existing code or PRs, recover its mathematical model first. */
 fun understandCodeModel(code: Codebase): MathematicalModel {
     // Do not read code purely as line-by-line business prose.
-    val model = code.`abstract into sets, entity ownership, cardinality, state machine, invariants, and dataflow or pub-sub topology`()
-    // Surface model violations (legacy leaks, misplaced state, ID/name leakage, hidden I/O in assemblers,
-    // defensive splits, non-transparent PR structural shifts) and check sibling domains for the same pattern.
+    val model = code.`recover (S, T, P): sets, owners, cardinality, state machine, invariants, dataflow/pub-sub, and boundaries`()
+    // Surface legacy leaks, misplaced state, ID/name leakage, hidden assembler I/O, defensive splits, and non-transparent PR shifts.
     model.`diagnose model leaks, structural shifts, complexity sources, and sibling-domain parity`(code)
     return model
 }
 
-/** Before writing or refactoring code, close the mathematical model first, then translate it into code. */
+/** Before writing or refactoring code, lock premises, close (S, T, P) and realization, then translate. */
 fun designAndImplement(intent: Requirement, codebase: Codebase): CodeChange {
-    // Check existing in-repo modules, sibling domains, and mature peers before inventing a mechanism.
-    // Reuse core invariants without blindly copying unneeded branches.
+    // 1. Premises & reuse: check in-repo modules, sibling domains, and mature peers first; reuse invariants, not surplus branches.
     val existing = understandCodeModel(codebase)
+    val scope = `lock real premises, actual scenario count, and supported continuations`(intent, existing)
 
-    val model = `Establish a complete mathematical model before writing code`(intent, existing)
-        .`check relevant concepts without mechanical over-application`(CodeAbstractKeyword.entries)
-        // Persist stable internal IDs only (including history/audit records); parse external names at ingress and project from IDs at display/context boundaries.
-        // Attach state to its lifecycle owner with explicit cardinality; separate client-local, shared domain, and recomputable derived state.
-        .`fix entity ownership, cardinality, identity-vs-projection, and state placement`()
-        // Reduce protocols to transport semantics (RPC, subscription, reverse RPC, streaming offset) and explicit state-machine ops.
-        // For any mutation that branches on live state, trace lost-receipt retries and mid-flight crashes:
-        // deduplicate caller-generated idempotency keys before branching, separate provably-not-sent from unknown-outcome (no speculative replay).
-        // Keep multi-key mutations atomic on a single server clock; isolate auxiliary failures and keep shutdown consistent with crash recovery.
-        .`close transport, state-machine, idempotency, atomicity, and failure invariants`()
-        // Prefer replacing superseded concepts over parallel legacy; make invalid/legacy states unrepresentable via types and schema constraints.
-        // Do not add redundant materialized columns, new persisted record types, or history backfills/reconstructions
-        // when existing indexed queries or narrow read-boundary projections already close the model cleanly.
-        .`close the model without legacy coexistence or unnecessary schema churn`()
-        .`keep each file/module within its single responsibility and public contracts in the spec boundary`()
-        .`expose minimal orthogonal primitives on contracts and compose business views via extensions`()
-        // Never build collection reads by mapping single-item I/O loaders; pure assemblers must perform zero I/O.
-        .`align collection reads with batch storage queries matching real access paths`()
-        // Lock real system premises first; delete defensive permission tables, arbitrary restrictions, artificial terminal states,
-        // unrequested features, pass-through wrappers, unmotivated builders, and arbitrary default arguments.
-        .`ablate defensive complexity, speculative states, and bloat; verify change-surface closure`()
+    // 2. Quotient behavioral model (S, T, P): apply relevant CodeAbstractKeyword concepts without mechanical over-application.
+    //    Merge behavioral states only if enabled actions, observations, and promised effects agree now and across supported continuations (incl. recovery).
+    //    Drop anything unsupported by `scope`: unsolicited defenses (permission tables, fake boundary policing, personal-project ID redaction),
+    //    arbitrary restrictions, artificial terminal states, and unrequested features.
+    val model = `close minimal behavioral model`(scope, existing, CodeAbstractKeyword.entries)
+        // S: fix lifecycle owner and cardinality; separate client-local, shared domain, and recomputable state.
+        // Persist stable internal IDs only (incl. history/audit); parse names at ingress and project at display/context boundaries.
+        // Prefer replacing superseded concepts; make invalid/legacy states unrepresentable in types and schema.
+        .`close S`()
+        // T: reduce protocols to transport semantics (RPC, reverse RPC, subscription, stream offset) and explicit state-machine ops.
+        // Keep multi-key mutations atomic on one server clock; isolate auxiliary failures and keep shutdown consistent with crash recovery.
+        .`close T`()
+        // P: derive reads from S along real access paths; if existing indexed queries or narrow read-boundary projections suffice,
+        // add no redundant materialized columns, persisted record types, or history backfills/rebuilds.
+        .`close P`()
+    for (op in model.mutationsBranchingOnLiveState) {
+        // Lost-receipt retries & mid-flight crashes: deduplicate caller-generated idempotency keys before branching;
+        // separate provably-not-sent from unknown-outcome (no speculative replay).
+        op.`close retry and crash invariants`()
+    }
 
-    return model.`translate closed mathematical model directly into code`()
+    // 3. Realization: public contracts in spec (not impl); batch collection queries along real access paths
+    //    (never map single-item I/O loaders; pure assemblers do zero I/O); apply Realization keywords.
+    val change = model.`factor modular realization and translate directly into code`(CodeAbstractKeyword.entries)
+
+    // 4. Convergence: model convergence must drive code and test convergence—treat net code or test bloat as a model smell,
+    //    and unit-test core model invariants rather than redundant implementation trivia.
+    change.`verify change-surface closure across contracts, consumers, siblings, and code/test convergence`(scope)
+    return change
 }
 ```
