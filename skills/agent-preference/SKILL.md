@@ -56,6 +56,7 @@ fun handle(work: Work) {
 fun crossCheck(subject: Subject) {
     // One owner per objective. Tell both participants to investigate directly, not re-delegate.
     // Never count the coordinator or author, even if the model matches. No forks.
+    // Audit both defects/gaps and optimality/ablation: challenge redundant layers and defensive bloat instead of only stacking patches.
     val pair = listOf(neon, astra).parallelMap { model ->
         `kodex agent spawn with fresh context and read-only reviewer assignment`(
             model, subject.requirements, subject.artifact, subject.primaryEvidence
@@ -68,7 +69,7 @@ fun crossCheck(subject: Subject) {
     while (true) {
         if (round.missingReviewer) return `Report partial evidence and missing review`(round)
         // Require evidence to dismiss a finding, including when the coordinator disagrees.
-        val next = `Reconcile findings and counterexamples`(known, round)
+        val next = `Reconcile defects, counterexamples, and ablation opportunities`(known, round)
         val delta = `Semantic changes excluding repetition and rewording`(known, next)
         known = next
         val affected = `Apply only authorized corrections once per scope; invalidate affected claims`(known)
