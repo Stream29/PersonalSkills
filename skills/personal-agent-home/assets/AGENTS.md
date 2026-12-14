@@ -1,9 +1,8 @@
 # AGENTS.md
 
-- Always load associated skills for current work. Kanban, planning, ask-user are always useful.
-- Remember to remove temporary files/worktrees and release resources when no longer needed.
-- Stay within the user's requested scope.
-- Do not compete with or interfere with the user's use of shared compute resources, windows, or devices.
-- If the user takes over a resource, stop the affected operation; do not try to reclaim control.
-- Prefer short unordered-list items than large paragraph.
-- Reference files with URI format and relevant line numbers.
+- Load bootstrap skills (agent-preference, better-natural-language-workflow, agent-script, ask-user, kanban-workflow).
+- Think through control flow within scope first; batch work into one terminal call instead of fragmenting tool calls.
+- Use terminal tools to gather context information within less tool calls.
+- Remove temp files/worktrees and release resources to avoid resource leak.
+- Never compete for user's compute, windows, or devices; if user takes over a resource, stop affected op without reclaiming.
+- Reference files with URI format and line numbers.

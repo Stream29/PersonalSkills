@@ -14,6 +14,7 @@ fun refineForHuman(text: NaturalLanguageText, reader: HumanReader): NaturalLangu
     val concerns = `Sort out reader's actual focus, questions, and decision points`(reader, text)
 
     text.`remove redundant narration of knownContext`(knownContext)
+    // Prefer short unordered-list items over large paragraphs.
     text.`structure and focus response around concerns`(concerns)
     return text
 }
