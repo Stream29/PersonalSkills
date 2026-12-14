@@ -1,6 +1,6 @@
 ---
 name: agent-preference
-description: Apply on task intake before deciding who executes, including planning, design, execution, user interaction, research, review and Kodex session creation.
+description: Apply on task intake before deciding who executes, including planning, design, execution, user interaction, exploration, review and Kodex session creation.
 ---
 
 # Agent Preference
@@ -10,7 +10,6 @@ description: Apply on task intake before deciding who executes, including planni
 // Match code4ai via `kodex provider list` or a confirmed current code4ai configuration.
 // A denied lookup is not evidence of absence. Report unresolved settings; never guess IDs.
 val astra = code4ai(model = "gpt-6.3-astra")
-val sol = code4ai(model = "gpt-6.2-sol", reasoningEffort = "high")
 // Online agy profile from `kodex acp client list`; repeat --acp-config for both keys.
 val neon = acp("agy", "model=gemini-4-neon", "thought_level=xhigh")
 
@@ -21,31 +20,43 @@ fun handle(work: Work) {
     // The coordinator owns communication, integration and delivery. Assigned reviewers
     // investigate directly without routing their assignment back through this policy.
     if (work.isAssignedReviewPass) return executeLocally(work)
-    // Choose for the current decision, not the whole project. No mandatory pipeline.
-    if (work.isExplorationOrResearch || work.isReviewOrVerification)
-        return crossCheck(work)
+    // Route by the current deliverable. Research is a method, not a separate assignment.
+    // "How does it work?" is exploration; "Which approach should we adopt?" is design.
+    // Checking sources stays with the executor. Review evaluates an existing artifact or conclusion.
+    if (work.isReviewOrVerification) return crossCheck(work)
 
     val executor = when {
-        work.isUserInteraction -> neon
+        work.isExploration || work.isUserInteraction -> neon
         work.isWorkflowPlanning || work.isOpenEndedDesign -> astra
-        // No material design decisions left; a written plan is neither necessary nor sufficient.
-        work.isSufficientlyPlanned -> sol.orElse(neon)
+        work.isPlanExecution -> {
+            // Neon must receive a sufficiently decomposed task: clear scope, dependencies
+            // and completion criteria, with no material design decisions left.
+            if (!work.isSufficientlyDecomposed)
+                return `Decompose with Astra, then route each resulting task through handle`(work)
+            neon
+        }
         else -> neon
     }
     // Reuse a matching agent or `kodex agent spawn --name ... --stdin` with explicit runner.
     // No standalone CLI, native subagent tool or session fallback. Report spawn rejection.
     val result = when {
-        currentAgent.matches(executor) || work.isTrivial -> executeLocally(work)
+        currentAgent.matches(executor) -> executeLocally(work)
+        work.isTrivial && !work.isExploration && !work.isUserInteraction -> executeLocally(work)
         else -> `Delegate by default and await the deliverable, not the receipt`(executor, work)
     }
-    if (work.isOpenEndedDesign || `Extra review is worthwhile`(result))
-        crossCheck(result)
+    val needsReview = if (work.isExploration) {
+        `User requested independent review of the findings`(work) ||
+            `Independent review could resolve a remaining dispute that changes the conclusion`(result)
+    } else {
+        work.isOpenEndedDesign || `Extra review is worthwhile`(result)
+    }
+    if (needsReview) crossCheck(result)
 }
 
 fun crossCheck(subject: Subject) {
     // One owner per objective. Tell both participants to investigate directly, not re-delegate.
     // Never count the coordinator or author, even if the model matches. No forks.
-    val pair = listOf(neon, sol).parallelMap { model ->
+    val pair = listOf(neon, astra).parallelMap { model ->
         `kodex agent spawn with fresh context and read-only reviewer assignment`(
             model, subject.requirements, subject.artifact, subject.primaryEvidence
         )
@@ -61,7 +72,8 @@ fun crossCheck(subject: Subject) {
         val delta = `Semantic changes excluding repetition and rewording`(known, next)
         known = next
         val affected = `Apply only authorized corrections once per scope; invalidate affected claims`(known)
-        // Research: enough evidence for the decision. Verification: material claims supported.
+        // Exploration findings: enough evidence to resolve the dispute or meet the requested review.
+        // Verification: material claims supported.
         if (round.hasExchangedFindings && delta.isEmpty() && affected.isEmpty() &&
             subject.objectiveSatisfied(known)) return
         if (round.stalledOrCycling && !`Fresh evidence or method available`(subject))
@@ -82,7 +94,7 @@ fun spawnSession(targetEnv: Environment = CurrentEnvironment) {
         )
     } else {
         // unverified: no past run for environments without an agy profile
-        `Run kodex session spawn`(targetEnv, sol)
+        `Run kodex session spawn`(targetEnv, astra)
     }
 }
 ```
