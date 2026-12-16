@@ -15,6 +15,7 @@ fun refineForHuman(text: NaturalLanguageText, reader: HumanReader): NaturalLangu
 
     text.`remove redundant narration of knownContext`(knownContext)
     // Prefer short unordered-list items over large paragraphs.
+    // Avoid bold by default. When emphasis is necessary, bold only the essential words.
     text.`structure and focus response around concerns`(concerns)
     return text
 }
