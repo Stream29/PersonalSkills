@@ -13,6 +13,12 @@ val astra = code4ai(model = "gpt-6.3-astra")
 // Online agy profile from `kodex acp client list`; repeat --acp-config for both keys.
 val neon = acp("agy", "model=gemini-4-neon", "thought_level=xhigh")
 
+// Guiding principle:
+// - Always use Neon for any task that requires interacting with the user.
+// - Prefer Neon (speed & lower cost) for fast, high-volume, closed-boundary, well-specified work
+//   that can be specified constructively (stating what it is / what to do).
+// - Prefer Astra (specify/reduce into constructive tasks, or execute directly) for uncertain,
+//   open-world work that may need mid-flight redesign and can only be specified by boundaries.
 // For optional planning, delegation, handoffs or review, compare against continuing locally:
 // E[loss avoided + time saved] > E[extra inference + coordination + delay + false positives].
 // Judge qualitatively; never invent scores or waive requested work.
@@ -26,22 +32,26 @@ fun handle(work: Work) {
     if (work.isReviewOrVerification) return crossCheck(work)
 
     val executor = when {
-        work.isExploration || work.isUserInteraction -> neon
-        work.isWorkflowPlanning || work.isOpenEndedDesign -> astra
+        work.requiresUserInteraction || work.isExploration -> neon
+        work.isWorkflowPlanning || work.isOpenEndedDesign || work.isUncertainOrBoundaryOnly -> astra
         work.isPlanExecution -> {
             // Neon must receive a sufficiently decomposed task: clear scope, dependencies
             // and completion criteria, with no material design decisions left.
-            if (!work.isSufficientlyDecomposed)
-                return `Decompose with Astra, then route each resulting task through handle`(work)
-            neon
+            // Astra atomically judges sufficiency and decomposes if needed
+            // (locally only when already Astra; otherwise delegate to Astra via Kodex below).
+            if (work.isClearedByAstra) neon
+            else when (val decision = `Have Astra judge sufficiency and decompose if needed`(work)) {
+                KeepAsIs -> neon
+                is Decomposed -> return `Route each resulting task through handle`(decision.tasks) // Astra-ready execution tasks are cleared
+            }
         }
-        else -> neon
+        else -> neon // constructive, closed-boundary work
     }
     // Reuse a matching agent or `kodex agent spawn --name ... --stdin` with explicit runner.
     // No standalone CLI, native subagent tool or session fallback. Report spawn rejection.
     val result = when {
         currentAgent.matches(executor) -> executeLocally(work)
-        work.isTrivial && !work.isExploration && !work.isUserInteraction -> executeLocally(work)
+        work.isTrivial && !work.isExploration && !work.requiresUserInteraction -> executeLocally(work)
         else -> `Delegate by default and await the deliverable, not the receipt`(executor, work)
     }
     val needsReview = if (work.isExploration) {
