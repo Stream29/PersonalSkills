@@ -78,19 +78,24 @@ fun crossCheck(subject: Subject) {
     var round = `Obtain independent findings in parallel from shared inputs, not peer opinions`(pair, subject)
     while (true) {
         if (round.missingReviewer) return `Report partial evidence and missing review`(round)
-        // Require evidence to dismiss a finding, including when the coordinator disagrees.
-        val next = `Reconcile defects, counterexamples, and ablation opportunities`(known, round)
+        // Include one-sided and shared findings; silence, consensus and coordinator dissent prove nothing.
+        // Accept or dismiss only after peer challenge and verified primary evidence establishing or refuting
+        // the claim and its impact (e.g. actual entry points/guards for code defects; equivalence/unreachability for ablation).
+        val checked = `Review findings for false positives against primary evidence`(round, known)
+        // Keep new, materially changed, unchallenged, or inconclusive claims/rebuttals in known.disputes;
+        // drop disproved false positives. Only confirmed findings may drive corrections or be reported as facts.
+        val next = `Reconcile checked defects, counterexamples, and ablation opportunities`(known, checked)
         val delta = `Semantic changes excluding repetition and rewording`(known, next)
         known = next
-        val affected = `Apply only authorized corrections once per scope; invalidate affected claims`(known)
-        // Exploration findings: enough evidence to resolve the dispute or meet the requested review.
-        // Verification: material claims supported.
-        if (round.hasExchangedFindings && delta.isEmpty() && affected.isEmpty() &&
-            subject.objectiveSatisfied(known)) return
-        if (round.stalledOrCycling && !`Fresh evidence or method available`(subject))
-            return `Report unresolved gaps, not success`(known)
-        round = `Reuse both agents to challenge evidence, resolve disputes and recheck changes`(
-            pair, delta, known.disputes, affected
+        val affected = `Apply only confirmed authorized corrections once per scope; invalidate affected claims`(known)
+        // Exploration: resolve the dispute or meet the requested review. Verification: support material claims.
+        if (affected.isEmpty() && known.disputes.isEmpty() && subject.objectiveSatisfied(known)) return
+        // Bound follow-ups to the finite review scope: select only unchallenged claims/rebuttals, affected scopes,
+        // or untried decisive evidence paths (consume once; exclude stalled, cycling, or restated work).
+        val pending = `Select remaining cross-checks, affected scopes, and untried decisive evidence paths`(known, delta, affected, round)
+        if (pending.isEmpty()) return `Report unresolved gaps, not success`(known)
+        round = `Reuse both agents to challenge claims and rebuttals, pursue untried evidence, and recheck changes`(
+            pair, pending
         )
     }
 }
