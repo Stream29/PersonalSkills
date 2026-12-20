@@ -6,34 +6,16 @@ description: Use when asked to initialize project context management.
 # Context Template
 
 ```kotlin
-enum class ContextComponent(val paths: List<String>, val skillRepo: String, val submodulePath: String) {
-    Checklists(
-        paths = listOf("checklist/"), // Project rules, SOPs, and confirmed decisions
-        skillRepo = "https://github.com/Stream29/checklist-workflow-skill.git",
-        submodulePath = ".agents/skills/checklist-workflow/",
-    ),
+// Projects own their context and project-specific skills. Shared workflows live in PersonalSkills/harness.
+enum class ContextComponent(val skill: String, vararg val paths: String) {
+    Checklists("checklist-workflow", "checklist/"),
     Kanban(
-        paths = listOf(
-            "kanban/Draft.md",      // User draft space
-            "kanban/discussion/",   // Task records
-            "kanban/planning/",
-            "kanban/executable/",
-            "kanban/active/",
-            "kanban/done/",
-        ),
-        skillRepo = "https://github.com/Stream29/kanban-workflow-skill.git",
-        submodulePath = ".agents/skills/kanban-workflow/",
+        "kanban-workflow",
+        "kanban/Draft.md", // User draft space
+        "kanban/discussion/", "kanban/planning/", "kanban/executable/", "kanban/active/", "kanban/done/",
     ),
-    AgentScript(
-        paths = emptyList(),
-        skillRepo = "https://github.com/Stream29/agent-script-skill.git",
-        submodulePath = ".agents/skills/agent-script/",
-    ),
-    Resources(
-        paths = listOf("resources/"), // Reusable external resources
-        skillRepo = "https://github.com/Stream29/shared-context-workflow-skill.git",
-        submodulePath = ".agents/skills/shared-context-workflow/",
-    ),
+    AgentScript("agent-script"),
+    Resources("shared-context-workflow", "resources/"),
 }
 
 fun InitContextTemplate(
@@ -54,11 +36,12 @@ fun InitContextTemplate(
         codeRepo
     }
 
+    // Use the agent's shared installation (~/.agents/skills/<name>/SKILL.md). Never vendor, symlink
+    // or add shared skills as project submodules. A missing skill belongs in the personal agent home.
     for (component in selected) {
-        `Create paths adapting to project layout and preserving existing content`(root, component.paths)
-        root.addSubmodule(url = component.skillRepo, path = component.submodulePath)
+        `Create only missing context paths, adapting to the existing project layout`(root, component.paths)
+        `Reference the shared skill by name in project guidance without duplicating its instructions`(root, component.skill)
     }
     return root
 }
 ```
-
