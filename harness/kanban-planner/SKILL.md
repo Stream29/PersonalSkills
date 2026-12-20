@@ -37,8 +37,10 @@ suspend fun advanceDiscussions(board: Path) = supervisorScope {
     for (issue in `Claim eligible Discussion problems within the board mandate`(board)) launch {
         val proposal = issue.pendingHandoff ?: `Resume or delegate one read-only subagent per issue`(issue) { solve(issue) }
         if (!issue.`save if current and hand off only for Planning or a necessary user decision`(proposal)) return@launch
-        val session = issue.boundSession ?: issue.bind { spawnSession() }
-        `Deliver reviewIssue once and report the Session link or failure`(session, issue)
+        val session = `Bind or reuse Session under flock, release flock, and deliver reviewIssue once in one command`(issue)
+        // Single shell command: under flock verify revision, reuse or spawnSession(), write binding, release flock, then submit reviewIssue once.
+        // Never hold flock across turns or leave a spawned Session empty across turns.
+        `Report the Session link or delivery failure`(session, issue)
     }
 }
 
