@@ -7,10 +7,47 @@ description: Use Feishu/Lark through browser
 
 ```kotlin
 // Entry points: Web Messenger and search, Documents, Knowledge AI, Minutes.
-// Account caveat: multiple employers' Feishu accounts may stay logged in with different tenant permissions.
-// Never steal the user's active tab: keep temporary tabs unfocused (no bringToFront) and close only tabs you opened.
+// Multiple browsers (`chrome-devtools` on ThinkPad, `chrome-devtools-xiaoxin` on Xiaoxin) and multiple employers' Feishu tenants may stay logged in; verify target device and tenant (`/space/api/user/` -> `tenant_id`) before reading or writing.
+// Never steal the user's active tab: reuse an existing same-origin tab without navigating it or calling `bringToFront`, restore the prior DevTools `select_page` on exit, and close only background tabs you opened.
 // Split large DOM edit scripts into <20s batches to avoid Chrome DevTools RPC timeouts.
 // Code blocks render `.code-block-caption-editor` before `.code-block-zone-container`; target `.code-block-zone-container .ace-line`, never bare `.ace-line`.
+
+/** Prefer same-origin APIs on an existing Feishu tab over scraping virtualized DOM for read-only doc, wiki, or activity lookups. */
+fun readFeishuDocsViaApi(target: FeishuTarget) {
+    val (tab, originalPageId) = `Reuse existing same-origin Feishu tab without navigating or open unfocused background tab`(target)
+    try {
+        // Stop without switching accounts if unauthenticated or `/space/api/user/` `tenant_id` does not match.
+        `Verify logged-in employer/tenant via /space/api/user/`(tab, target)
+        when (target) {
+            is WikiOrDocx -> {
+                val objToken = if (target.isWiki) `Resolve obj_token via /space/api/wiki/v2/tree/get_node/?wiki_token=...`(tab, target) else target.token
+                // Paginate when document blocks exceed `limit=200`.
+                `Fetch blocks and metadata via /space/api/docx/pages/client_vars?id=<objToken>&mode=7&limit=200`(tab, objToken)
+            }
+            is WikiSpace -> `Fetch node tree via /space/api/wiki/v2/tree/get_info/?space_id=...`(tab, target)
+            is RecentActivity -> `Fetch recent docs via /space/api/explorer/recent/list/ reusing observed page query params`(tab, target)
+        }
+    } finally {
+        `Close tab only if opened by us and restore originalPageId without bringToFront`(tab, originalPageId)
+    }
+}
+
+/** Inspect recent document comments across spaces without missing shared docs or hitting dead space-list endpoints. */
+fun inspectFeishuDocComments(workspace: Workspace, checkNotifications: Boolean = true) {
+    val (tab, originalPageId) = `Reuse existing same-origin Feishu tab without navigating or open unfocused background tab`(workspace)
+    try {
+        `Verify logged-in employer/tenant via /space/api/user/`(tab, workspace)
+        // Never call `/space/api/wiki/v2/space/get_space_list/` (redirects to `www.feishu.cn/404` -> CORS error);
+        // discover spaces via `internal-api-space.feishu.cn/space/api/wiki/v2/space/{get,star/get,my_library/get}` plus recent docs.
+        val docs = `Collect candidate docs from accessible wiki spaces and /space/api/explorer/recent/list/`(tab)
+        // Both `/space/api/commentid/all` and `/space/api/comment/batch?obj_type=22&token=<objToken>` require POST with `application/x-www-form-urlencoded` (not GET or JSON).
+        `Batch-fetch comment IDs and threads via form-encoded POST`(tab, docs)
+    } finally {
+        `Close tab only if opened by us and restore originalPageId without bringToFront`(tab, originalPageId)
+    }
+    // Checking reply timestamps across known wiki spaces alone misses resolve/reaction events and docs outside those spaces; also check Docs Assistant notifications.
+    if (checkNotifications) readFeishuMessenger(workspace, focusThread = "Docs Assistant")
+}
 
 /** Use for new docs or full imports where keeping an existing wiki URL or comments is unnecessary. */
 fun importMarkdownToFeishuDoc(localMarkdown: MarkdownFile, destination: FeishuSpace): FeishuDoc {
@@ -62,12 +99,18 @@ fun createNativeTable(docTab: FeishuTab, source: MarkdownTable, insertAfter: Blo
 }
 
 /** Read Web Messenger without leaving an active chat open to auto-mark incoming messages as read. */
-fun readFeishuMessenger(targetWorkspace: Workspace) {
+fun readFeishuMessenger(targetWorkspace: Workspace, focusThread: String? = null) {
     `Verify logged-in employer/tenant matches`(targetWorkspace)
-    val tab = `Reuse existing unfocused Messenger tab (keep open on exit) or open unfocused background tab (close on exit)`(targetWorkspace)
-    `Read target threads or search results`(tab)
-    // Navigating to `/next/messenger/` alone keeps the active chat open via sessionStorage; reloading a deep-linked chat URL also reopens it.
-    `Remove sessionStorage keys: activeFeed, FEED_ACTIVE_ID, lark_messenger_saved_state, chatSubscribeHolders, NAVIGATION_TO_CACHE`(tab)
-    `Navigate or reload to /next/messenger/ and verify no active chat composer remains open`(tab)
+    val (tab, originalPageId) = `Reuse existing unfocused Messenger tab (keep open on exit) or open unfocused background tab (close on exit)`(targetWorkspace)
+    try {
+        // An idle Messenger tab on another device can render blank (`feedCount == 0`) even after reload; confirm feeds loaded or open an unfocused Messenger tab on the active logged-in browser.
+        `Verify Messenger feed list rendered before trusting empty results`(tab)
+        `Read target threads, search results, or Docs Assistant notifications`(tab, focusThread)
+    } finally {
+        // Navigating to `/next/messenger/` alone keeps the active chat open via sessionStorage; reloading a deep-linked chat URL also reopens it.
+        `Remove sessionStorage keys: activeFeed, FEED_ACTIVE_ID, lark_messenger_saved_state, chatSubscribeHolders, NAVIGATION_TO_CACHE`(tab)
+        `Navigate or reload to /next/messenger/ and verify no active chat composer remains open`(tab)
+        `Close tab only if opened by us and restore originalPageId without bringToFront`(tab, originalPageId)
+    }
 }
 ```
