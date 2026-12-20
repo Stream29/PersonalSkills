@@ -8,9 +8,11 @@ description: Use when asking questions or suggesting next steps.
 ```kotlin
 /** Use for both clarifying questions and offering choices for suggested next steps. */
 fun askUser(questions: List<Question>): UserAnswer {
-    `Ensure the background, context, and any referenced proposals are already fully explained in the assistant message`()
+    // Emit the full background, context, and any referenced proposals to the user BEFORE invoking a question tool
+    // (never defer the explanation until after `kodex ask create` returns, as an immediate user reply steers the turn).
+    `Ensure the background, context, and any referenced proposals are already visible to the user before asking`()
 
-    val tool = `Find available structured question tool (e.g. ask_question, request_user_input, ask_user)`()
+    val tool = `Find available structured question tool (e.g. kodex ask create, ask_question, request_user_input, ask_user)`()
     return if (tool != null) {
         // Rely on the tool's built-in Other branch for free-form input without duplicating it;
         // add an explicit free-form option only when the tool has no built-in Other branch.
