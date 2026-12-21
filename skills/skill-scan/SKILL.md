@@ -6,10 +6,10 @@ description: Use for scheduled incremental workflow inspection that maintains an
 # Skill Scan
 
 ```kotlin
-@file:Import("../agent-script/SKILL.md")
+@file:Import("../../harness/agent-script/SKILL.md")
 @file:Import("../better-skill-workflow/SKILL.md")
-@file:Import("../ask-user/SKILL.md")
-@file:Import("../../skills/agent-preference/SKILL.md")
+@file:Import("../../harness/ask-user/SKILL.md")
+@file:Import("../../harness/agent-preference/SKILL.md")
 
 // The schedule supplies only the entry call. In inspectDaily never change the repo, commit or push.
 // Report window, ledger changes and dispatch receipt or reason for stopping here, without prompting.

@@ -9,7 +9,7 @@ description: Turn kanban problems into proposals. Advance the Discussion queue o
 @file:Import("../kanban-workflow/SKILL.md")
 @file:Import("../../skills/better-code-abstract/SKILL.md")
 @file:Import("../ask-user/SKILL.md")
-@file:Import("../../skills/agent-preference/SKILL.md")
+@file:Import("../agent-preference/SKILL.md")
 
 // One pass by default. In watch mode arm before scanning, then leave the watcher armed between turns.
 suspend fun advanceDiscussions(board: Path, watch: Boolean = false) = supervisorScope {

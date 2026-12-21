@@ -6,7 +6,7 @@ description: Use when asked to initialize project context management.
 # Context Template
 
 ```kotlin
-// Projects own their context and project-specific skills. Shared workflows live in PersonalSkills/harness.
+// Projects own their context and project-specific skills. Refer to shared skills by name through ~/.agents/skills/.
 enum class ContextComponent(val skill: String, vararg val paths: String) {
     Checklists("checklist-workflow", "checklist/"),
     Kanban(

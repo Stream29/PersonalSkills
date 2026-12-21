@@ -6,8 +6,8 @@ description: Use when authoring or reviewing agent skills to ensure they are pro
 # Better Skill Workflow
 
 ```kotlin
-@file:Import("../agent-script/SKILL.md")
-@file:Import("../ask-user/SKILL.md")
+@file:Import("../../harness/agent-script/SKILL.md")
+@file:Import("../../harness/ask-user/SKILL.md")
 
 // Logical steps are not model turns. Optimize total cost to a correct result, not call count.
 fun planToolCalls(model: Workflow, history: History) {

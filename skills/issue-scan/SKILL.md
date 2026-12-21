@@ -6,8 +6,8 @@ description: Scan one unreviewed behavior for model errors, duplicated rules or 
 # Issue Scan
 
 ```kotlin
-@file:Import("../kanban-workflow/SKILL.md")
-@file:Import("../../skills/better-code-abstract/SKILL.md")
+@file:Import("../../harness/kanban-workflow/SKILL.md")
+@file:Import("../better-code-abstract/SKILL.md")
 
 // One source review per trigger. No tests, builds or UI. Write only history, its lock and authorized Discussion cards.
 fun scanNextBehavior(repository: Path, board: Path, history: Path) {
