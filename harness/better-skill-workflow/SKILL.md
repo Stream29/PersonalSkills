@@ -7,6 +7,19 @@ description: Use when authoring or reviewing agent skills to ensure they are pro
 
 ```kotlin
 @file:Import("../agent-script/SKILL.md")
+@file:Import("../ask-user/SKILL.md")
+
+// Logical steps are not model turns. Optimize total cost to a correct result, not call count.
+fun planToolCalls(model: Workflow, history: History) {
+    // For investigation, teach data relationships, evidence and pitfalls. Let the agent compose
+    // queries for the case. Bundle code only if actual runs show a stable operation whose
+    // reliability or cost benefit outweighs maintaining it.
+    `Choose existing tools and dynamic queries first; justify any dedicated script from real runs`(model, history)
+    // Trace actual calls to the next decision. Data dependencies alone need no model turn:
+    // e.g. fetch, filter and group in one terminal; return evidence and errors, not raw rows.
+    `Batch known work in one call where reliable; reuse results and pipe deterministic branches locally`(model, history)
+    `Keep boundaries for judgment, approval, external waits, tool limits and safe recovery`(model)
+}
 
 fun authorSkill(userIntent: String): Path {
     // Ground the skill in what the user actually did, not in what the workflow could be.
@@ -28,6 +41,7 @@ fun authorSkill(userIntent: String): Path {
             "re-runs: items already processed, partial failures",
         ),
     )
+    planToolCalls(model, history)
     val location = `Infer where the skill belongs: project .agents/skills, the global skill repository, or local-only`(userIntent, existing)
     // Explain the background in the message before asking.
     val confirmed = askUser("Model and location for the skill:\n$model\n$location\nIs this right?")
@@ -55,13 +69,16 @@ fun reviewSkill(skillPath: Path, cases: List<Case>) {
             // the run would have done. Desk-check with the historical tool results only when even
             // the safe parts cannot run.
             val run = `Have a subagent run the case with the skill`(skillPath, case)
-            `Compare the run with the user's finished output: content, selection, naming, location, side effects`(run, case.reference)
+            val output = `Compare the run with the user's finished output: content, selection, naming, location, side effects`(run, case.reference)
+            // Compare real traces, not call counts. Could existing tools replace a bundled script
+            // or avoid exporting data only to filter it again? Check what the skill actually caused.
+            val cost = `Identify repeated reads, excess context and split calls; show a cheaper equivalent preserving errors, recovery and outputs or mark unverified`(run, case)
+            output to cost
         }
-        // Fix where runs diverge from the user's past outputs; other questions a fresh agent raises are common sense.
-        `Fix the skill where the runs diverged`(skillPath, runs)
+        `Fix output regressions and avoidable cost caused by the skill or missing guidance`(skillPath, runs)
         // Ablate before asking: drop or condense each part; keep it only if runs get worse without it.
         for (part in `Sections, comments, and steps of the skill`(skillPath)) {
-            if (`Runs stay equally good without the part`(part)) `Remove the part, or condense it into a keyword`(part)
+            if (`Results and execution cost stay as good without the part`(part)) `Remove the part, or condense it into a keyword`(part)
         }
         val feedback = askUser("Runs compared with your past outputs, plus unverified parts:\n$runs\nDoes the skill meet your requirements?")
     } while (!feedback.accepted)
