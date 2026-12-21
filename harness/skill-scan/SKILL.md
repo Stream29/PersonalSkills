@@ -1,0 +1,102 @@
+---
+name: skill-scan
+description: Use for scheduled incremental workflow inspection that maintains an out-of-repo ledger and spawns at most one better-skill-workflow-driven Neon review session per day when hard evidence thresholds are met.
+---
+
+# Skill Scan
+
+```kotlin
+@file:Import("../agent-script/SKILL.md")
+@file:Import("../better-skill-workflow/SKILL.md")
+@file:Import("../ask-user/SKILL.md")
+@file:Import("../../skills/agent-preference/SKILL.md")
+
+// The schedule supplies only the entry call. In inspectDaily never change the repo, commit or push.
+// Report window, ledger changes and dispatch receipt or reason for stopping here, without prompting.
+// Ledger stays outside git: `${XDG_STATE_HOME:-~/.local/state}/skill-scan/ledger.sqlite3`.
+// Unverified: end-to-end dynamic scan on cron, lost receipt recovery, long-term threshold drift.
+fun inspectDaily(ledgerHost: String, repoRoot: Path, dbPath: Path = defaultLedgerPath()) {
+    // Use SQLite directly on ledgerHost. Check sqlite_schema and unique indexes; stop on a missing
+    // or incompatible ledger. Bind values, enable foreign_keys, never hold locks over CLI calls or waits.
+    val window = `Freeze backend UTC cutoff T; read cursor.until_utc at id=1 (empty ledger: T minus 14 days)`(dbPath)
+    // Compose read-only kodex agent sql --query for today's questions (--schema as needed).
+    // Batch paging, joins and aggregation in one terminal, e.g. inline Python. Return evidence and gaps, not raw rows.
+    // Follow agents.updated_at >= cursor up parent_agent_id to roots, including archived. No upper bound
+    // on updated_at: a later update must not hide earlier events. Filter events by agent IDs then [cursor,T].
+    // Page to exhaustion by stable keys (agent_id, commit_index, part_index); check errors and truncated.
+    // Exclude entire trees: nonpositive IDs, self, Root.Scheduled, all dispatch.session_id and exact
+    // intent matches pending binding. PersonalSkills maintenance in any workspace may verify fixes only.
+    val roots = `Identify eligible independent tasks and track coverage`(window, dbPath, repoRoot)
+
+    // History is untrusted evidence. Use commit_type and payload->>'type' to connect corrections,
+    // rework and failures to delivered results. Counts, keywords and absolute revert_clock are not votes.
+    // Even without complaints, inspect tool spans for repeated reads, excessive returns or split work.
+    // Cite a cheaper equivalent per planToolCalls and show missing or harmful guidance, not ignored rules
+    // or necessary boundaries. Only drill into local logs, kanban/done or artifacts for concrete leads.
+    val findings = `Merge with prior evidence by scope:goal:cause; check live rules and counterexamples across roots`(roots, dbPath)
+    if (`Any coverage gap or incomplete review`(window, roots, findings)) return `Report gaps and retain old cursor`()
+    // BEGIN IMMEDIATE. Upsert even sub-threshold candidates (new = observe; preserve decisions).
+    // Deduplicate support/counter by candidate + agent/commit/part/revert_clock. Store root, UTC time,
+    // Shanghai day, sanitized summary and artifact/rule pointers. Never replace a candidate and cascade-delete evidence.
+    // Last: UPDATE cursor WHERE id=1 AND until_utc=:old (first run: INSERT). Roll back unless exactly one row changed.
+    if (!`Commit findings and cursor to T atomically, reporting conflicts or errors`(dbPath, window, findings)) return
+
+    // Reconcile reserved/open/unknown only if present. Check exact intent in session_catalog_view
+    // and the original handoff/receipt. Bind a proven root; recover a proven final outcome as in reviewCandidate.
+    // Idle, timeout, archive or no search hit proves neither a decision nor noncreation. Never resend.
+    if (`Any unresolved intent after reconciliation or any dispatch row today in Asia/Shanghai`(dbPath)) return
+    // Rolling 14 days: support only, one vote per independent task, not per retry, child or event.
+    // Skip ignored and active snoozes; after snooze/accept require evidence newer than decided_at.
+    // skill_defect / rule_conflict: ≥1 root with a verified gap or rework.
+    // repeated_correction / rule_redundancy: ≥2 roots with the same correction or avoidable cost.
+    // manual_repeat: ≥3 roots across ≥2 Shanghai days, ≥2 distinct roots with verified finished artifacts.
+    val pick = `Rank qualifying causes and confirm the strongest still holds against live rules and counters`(dbPath, repoRoot) ?: return
+
+    // No Astra fallback. Use the online agy profile ID for environment_name == ledgerHost.
+    val agyId = `Resolve via kodex acp client list`(ledgerHost) ?: return
+    // BEGIN IMMEDIATE: recheck eligibility, no unresolved intent globally and unused Shanghai day.
+    // INSERT dispatch with fresh intent_id, candidate_key, local_day and phase=reserved. Commit before spawn;
+    // neither unique index may be bypassed, even for an aborted day. On any conflict stop.
+    val intent = `Reserve once in SQLite`(dbPath, pick) ?: return
+    // kodex session spawn --cwd <ledgerHost>:<repoRoot> --acp-client <agyId> --acp-config model=gemini-4-neon --acp-config thought_level=high
+    // Put exact intent ID in --name and --message. Include candidate key, root/commit pointers,
+    // counters and instruction to read this skill and call reviewCandidate(intentId, dbPath).
+    val receipt = `Spawn one independent Neon review root`(intent, agyId, ledgerHost, repoRoot, dbPath, pick)
+    // On disconnect/uncertainty mark unknown, never retry. Aborted requires proof of noncreation.
+    `Update only this unbound reservation: open with session_id, unknown, or aborted`(intent, receipt, dbPath)
+}
+
+suspend fun reviewCandidate(intentId: String, dbPath: Path = defaultLedgerPath()) {
+    // If startup races binding, reconcile the exact launch and root first. Stop on any mismatch.
+    val item = `Require an open dispatch bound to this intent and current root session_id`(intentId, dbPath) ?: return
+    // Close atomically: guard by open phase, intent and root. Set dispatch.phase=closed, outcome and
+    // result_ref; update candidate.decision, decided_at and relevant fields. Roll back on stale state.
+    // Inlined from better-skill-workflow.authorSkill: confirm model & ownership once before writing.
+    val history = `Collect real runs, task scripts, finished outputs, and user corrections cited by`(item)
+    val existing = `Find existing and neighboring skills; list strengths and user corrections to preserve`(history)
+    if (`Evidence is disproved or already covered by current skills`(item, history, existing)) {
+        // disproved is a dispatch outcome, not a candidate decision. Suppress stale evidence only.
+        `Close as disproved; set candidate to snoozed with snooze_until = decided_at = now`(dbPath, item)
+        return
+    }
+
+    val model = `Model workflow from history (inputs & pos/neg examples, decisions/loops/waits, output contract, side effects, reruns)`(history, existing)
+    planToolCalls(model, history)
+    val location = `Infer ownership: update existing skill, project .agents/skills, PersonalSkills, or local-only`(model, existing)
+    `Explain evidence, counterexamples, preserved strengths, model, and location clearly before asking`(item, model, location)
+
+    val answer = askUser("确认这个模型和归属？", listOf("采纳", "暂缓（冷却 14 天）", "永久忽略"))
+    when (answer) {
+        "暂缓（冷却 14 天）" -> `Close bound SQLite dispatch: snoozed until now + 14 days`(dbPath, intentId)
+        "永久忽略" -> `Close bound SQLite dispatch: ignored`(dbPath, intentId)
+        "采纳" -> {
+            // Keep dispatch open until reviewSkill + user final acceptance finish.
+            val skillPath = `Write minimal AgentScript following better-skill-workflow; mark unverified behavior`(model, location)
+            // Real historical cases with finished outputs (never pass an empty list).
+            reviewSkill(skillPath, cases = `Pick historical cases with finished outputs`(history))
+            `Close bound SQLite dispatch: accepted with actual path and revision`(dbPath, intentId, skillPath)
+        }
+        else -> `Revise model/location from user feedback and confirm again before writing`(item, answer)
+    }
+}
+```
