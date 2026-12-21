@@ -1,6 +1,6 @@
 ---
 name: kanban-planner
-description: Turn a kanban problem into a concrete solution. Design or revise one proposal, or advance existing Discussion issues.
+description: Turn kanban problems into proposals. Advance the Discussion queue once or watch for arrivals; hand each proposal to its own review session.
 ---
 
 # Kanban Planner
@@ -10,6 +10,25 @@ description: Turn a kanban problem into a concrete solution. Design or revise on
 @file:Import("../../skills/better-code-abstract/SKILL.md")
 @file:Import("../ask-user/SKILL.md")
 @file:Import("../../skills/agent-preference/SKILL.md")
+
+// One pass by default. In watch mode arm before scanning, then leave the watcher armed between turns.
+suspend fun advanceDiscussions(board: Path, watch: Boolean = false) = supervisorScope {
+    if (watch) armDiscussionWatcher(board)
+    for (issue in `Claim eligible Discussion cards within the current mandate`(board)) {
+        launch { prepareIssueReview(issue) }
+    }
+}
+
+// Reconcile by board + stable filename, revision and receipts. Skip empty cards, templates,
+// other owners, deferrals and unchanged waits. Never wait for a user's reply in the queue session.
+private suspend fun prepareIssueReview(issue: Task) {
+    val proposal = issue.pendingHandoff ?: `Resume or delegate one read-only subagent per issue`(issue) { solve(issue) }
+    if (!issue.`save if current and hand off only for Planning or a necessary user decision`(proposal)) return
+    // One command: under flock verify revision, reuse or spawnSession(), record the binding,
+    // unlock, then submit reviewIssue once. Resolve uncertain receipts before resending.
+    val session = `Bind or reuse the review session and deliver reviewIssue`(issue)
+    `Report the session link or delivery failure`(session, issue)
+}
 
 fun solve(issue: Task): Proposal {
     val goal = `Separate the required outcome and constraints from the suggested fix`(issue)
@@ -32,18 +51,6 @@ fun solve(issue: Task): Proposal {
     return `Lead with the rule and necessary edits. Show what each consumer sees, including how a missed delivery is recovered`(rule, cases)
 }
 
-// External hourly pass (end to end unverified). Resume by board + filename and receipts; skip owners, deferrals and unchanged waits.
-suspend fun advanceDiscussions(board: Path) = supervisorScope {
-    for (issue in `Claim eligible Discussion problems within the board mandate`(board)) launch {
-        val proposal = issue.pendingHandoff ?: `Resume or delegate one read-only subagent per issue`(issue) { solve(issue) }
-        if (!issue.`save if current and hand off only for Planning or a necessary user decision`(proposal)) return@launch
-        val session = `Bind or reuse Session under flock, release flock, and deliver reviewIssue once in one command`(issue)
-        // Single shell command: under flock verify revision, reuse or spawnSession(), write binding, release flock, then submit reviewIssue once.
-        // Never hold flock across turns or leave a spawned Session empty across turns.
-        `Report the Session link or delivery failure`(session, issue)
-    }
-}
-
 // Only the bound Session moves the card. Recheck ownership and revision under flock on writes, never while waiting.
 suspend fun reviewIssue(issue: Task) {
     var proposal = issue.savedProposal
@@ -59,5 +66,22 @@ suspend fun reviewIssue(issue: Task) {
             return planAndEnqueue(issue)
         proposal = `Revise in this Session and save; retain the binding across evidence waits`(issue) { solve(issue) }
     }
+}
+
+// macOS, designated Planner only. On this watcher's READY exit or a recovery wake, re-enter
+// advanceDiscussions(board, watch = true) in the same session. Ignore unrelated terminal exits.
+private suspend fun armDiscussionWatcher(board: Path) {
+    val root = board.toAbsolutePath().normalize()
+    val cmd = "exec uv run --no-project python -B -u ~/.agents/skills/kanban-planner/watch_discussion.py ."
+    do {
+        val terminal = `Reuse running terminal by owner, environment, cwd and command via kodex terminal list`(root, cmd)
+            ?: spawn_terminal(cmd, workdir = root, timeout = 2, notify_on_exit = true,
+                name = "Planner: Discussion 新卡；退出时重读 kanban-planner，先续监听再按原授权推进")
+        // Inspect initial output or kodex terminal read. Resolve unknown starts by ref, never spawn twice.
+        val state = `Check terminal lifecycle and ARMED / READY`(terminal)
+        if (state.failed) return `Report once; still scan this pass and defer rearming to recovery`(terminal)
+    } while (state.ready) // An arrival during startup consumed the one-shot watch. Rearm before scanning.
+    // While awaiting other work include terminal.exited_event_id in await_event with a positive timeout.
+    // Otherwise notify_on_exit wakes this session. On explicit stop release only our watcher; do not rearm.
 }
 ```
