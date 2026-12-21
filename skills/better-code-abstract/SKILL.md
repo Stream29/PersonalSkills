@@ -1,6 +1,6 @@
 ---
 name: better-code-abstract
-description: Use when reading, reviewing, designing, or refactoring APIs, specs, schemas, protocols, state machines, and code structure.
+description: Use when reading, reviewing, designing, refactoring, or verifying APIs, specs, schemas, protocols, state machines, and code structure.
 ---
 
 # Better Code Abstract
@@ -46,10 +46,14 @@ fun designAndImplement(intent: Requirement, codebase: Codebase): CodeChange {
     val model = `close minimal behavioral model`(scope, existing, CodeAbstractKeyword.entries)
         // S: fix lifecycle owner and cardinality; separate client-local, shared domain, and recomputable state.
         // Persist stable internal IDs only (incl. history/audit); parse names at ingress and project at display/context boundaries.
-        // Prefer replacing superseded concepts; make invalid/legacy states unrepresentable in types and schema.
+        // Route every storage, cache, and pub/sub key through one scoping primitive (prefix, tenant, or ACL namespace) so no caller leaks raw keys.
+        // Prefer replacing superseded concepts and delete zero-caller compatibility wrappers; make invalid/legacy states unrepresentable in types and schema.
+        // Expose only config knobs justified by scope (do not mirror raw driver internals) and attach them to the owning layer directly (no fictional sub-sections).
         .`close S`()
-        // T: reduce protocols to transport semantics (RPC, reverse RPC, subscription, stream offset) and explicit state-machine ops.
-        // Keep multi-key mutations atomic on one server clock; isolate auxiliary failures and keep shutdown consistent with crash recovery.
+        // T: reduce protocols to transport semantics (RPC, reverse RPC, subscription, stream offset) and explicit state-machine ops; prefer the underlying driver's native lifecycle primitives over custom reconnect loops.
+        // Keep coupled mutations (multi-key writes, state + TTL/metadata) atomic in one server op on one server clock with uniform units across sibling ops; isolate auxiliary failures and keep shutdown consistent with crash recovery.
+        // Detach shared background, connection, and logger lifecycles from transient caller contexts; bind shutdown via structured cancellation hooks rather than per-call watcher goroutines.
+        // Use bounded jittered backoff on contention retries; keep outer subscription/recovery loops running across non-terminal interruptions (exit only on caller cancel, resource close, or invalid input).
         .`close T`()
         // P: derive reads from S along real access paths; if existing indexed queries or narrow read-boundary projections suffice,
         // add no redundant materialized columns, persisted record types, or history backfills/rebuilds.
@@ -62,11 +66,31 @@ fun designAndImplement(intent: Requirement, codebase: Codebase): CodeChange {
 
     // 3. Realization: public contracts in spec (not impl); batch collection queries along real access paths
     //    (never map single-item I/O loaders; pure assemblers do zero I/O); apply Realization keywords.
+    //    When implementation collides with a repo naming or policy rule, check whether the rule itself is overbroad before distorting canonical terms or building exemption layers.
+    //    Keep in-memory/fallback implementations aligned with live paths on eviction complexity, numeric width, and nil/zero-receiver guards.
     val change = model.`factor modular realization and translate directly into code`(CodeAbstractKeyword.entries)
 
-    // 4. Convergence: model convergence must drive code and test convergence—treat net code or test bloat as a model smell,
-    //    and unit-test core model invariants rather than redundant implementation trivia.
-    change.`verify change-surface closure across contracts, consumers, siblings, and code/test convergence`(scope)
+    // 4. Convergence & verification before delivery.
+    convergeAndVerify(change, scope, codebase)
     return change
+}
+
+/** Audit and verify a change before delivery so neither model debt nor weak tests survive to review. */
+fun convergeAndVerify(change: CodeChange, scope: Scope, codebase: Codebase) {
+    // 1. Change-surface & hygiene closure: treat net code or test bloat as a model smell.
+    //    Remove policy/lint workarounds, distorted terminology, zero-caller compatibility tails,
+    //    and stale pre-refactor wording or missing doc metadata across configs and generated schemas.
+    change.`verify change-surface closure across contracts, schemas, docs, consumers, siblings, and code/test convergence`(scope)
+
+    // 2. Real-artifact assertions & clean test harnesses:
+    //    Assert real options, wire payloads, or server-side outcomes passed to dependencies—never tautological test helpers that merely restate internal branches.
+    //    Consolidate repeated fake servers into one shared harness with teardown guards and WaitGroup draining;
+    //    use native virtual time (e.g. testing/synctest) for pure in-memory time tests while keeping real sockets and containers outside.
+    change.`verify invariants against real artifacts with leak-free, non-tautological tests`(codebase)
+
+    // 3. Least-privilege real-backend verification:
+    //    Exercise server-side scripts, namespace scoping, and permission boundaries against an isolated real backend under least-privilege roles/ACLs
+    //    (asserting both the minimal positive allowlist and negative cross-namespace denial), not only permissive mocks or superusers.
+    change.`verify scripts and isolation boundaries on a least-privilege real backend`(scope)
 }
 ```
