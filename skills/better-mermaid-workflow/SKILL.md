@@ -18,7 +18,8 @@ fun constructMermaidDiagram(intent: DiagramIntent, sources: Sources): MermaidDia
     // 2. Constructive rank & embedding reduction:
     //    - Orient main causality north-south (`flowchart TD`; use `LR` only for width-1 chains, or sequence/state when sequential).
     //    - Dagre breaks cycles by DFS visit order and directs `<-->`/`<-.->` left-to-right: write forward/reciprocal edges strictly `upper --> lower` or `upper <--> lower`, keep write-only/bridge peers above shared hubs when `Turn -.-> Peer` feedback exists, and emit feedback edges last.
-    //    - Bound rank width (|R_i| <= 3): wrap adjacent 2..3-node ranks in `TD` `subgraph` tiers (omit wrappers on 1-node ranks and middle ranks bypassed by skip spans), split >3 fan-out via `upperNode ~~~ lowerNode`, align peers to lower-tier neighbors, and tune `nodeSpacing`/`rankSpacing`/`padding`/`diagramPadding`/`curve`.
+    //    - Bound rank width (|R_i| <= 3): wrap adjacent 2..3-node ranks in `subgraph` tiers (omit wrappers on 1-node ranks and middle ranks bypassed by skip spans), split >3 fan-out via `upperNode ~~~ lowerNode`, align peers to lower-tier neighbors, and tune `nodeSpacing`/`rankSpacing`/`padding`/`diagramPadding`/`curve`.
+    //    - Subgraph direction: omit `direction` inside `subgraph` when nodes link outside and inherit outer `flowchart TD`; only add `direction TB`/`BT`/`LR`/`RL` when subgraph-level edges or an explicit orientation override need it (never `direction TD` — Mermaid's subgraph lexer rejects `TD`).
     val embedded = `Reduce G to layered north-south layout with bounded tiers and spacing`(basis)
 
     // 3. Portable syntax projection:
@@ -26,7 +27,13 @@ fun constructMermaidDiagram(intent: DiagramIntent, sources: Sources): MermaidDia
     //    - Wrap wide edge labels with `<br/>` and adjust `themeVariables.fontSize` (e.g., `'14px'`) when dense label bands stretch beyond column width.
     val diagram = `Serialize embedded graph in portable Mermaid syntax`(embedded)
 
-    return verifyRenderedDiagram(diagram)
+    return when {
+        // Run visual convergence only when layout verification/refinement is requested or publishing docs; skip for direct Mermaid source in chat.
+        intent.requiresVisualVerification -> verifyRenderedDiagram(diagram)
+        // Direct source: 0 render calls by default; on uncertain syntax or a reported parse error, run one batched `mermaid.parse` check if a local engine exists.
+        intent.hasUncertainSyntaxOrReportedError -> `Verify syntax once via available local Mermaid parser`(diagram)
+        else -> diagram
+    }
 }
 
 /** Converge layout by rendering inside a narrow viewport and inspecting the image visually. */
@@ -35,6 +42,7 @@ fun verifyRenderedDiagram(diagram: MermaidDiagram, maxWidthPx: Int = 740): Merma
     val workspace = `Prepare clean temporary scratch directory`()
     try {
         do {
+            // Batch tool/bundle lookup, HTML render, viewBox/overlap metrics, and PNG capture into one command per iteration.
             // Pass raw Mermaid source via JS `mermaid.render` or `<script type="text/plain">` so browser DOM keeps `<br/>` intact.
             val image = `Render current Mermaid in headless browser or local CLI within container width`(current, maxWidthPx, workspace)
             val inspection = `Open rendered PNG visually and measure viewBox, scale ratio, wrapping, and box disjointness`(image)
