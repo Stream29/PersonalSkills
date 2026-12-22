@@ -71,19 +71,24 @@ fun handle(work: Work) {
     if (needsReview) crossCheck(result)
 }
 
-fun crossCheck(subject: Subject) {
+fun crossCheck(subject: Subject, prior: Review? = null) {
     // One owner per objective. Tell both participants to investigate directly, not re-delegate.
     // Never count the coordinator or author, even if the model matches. No forks.
     // Audit both defects/gaps and optimality/ablation: challenge redundant layers and defensive bloat instead of only stacking patches.
+    // Recover by objective and seat, not by the currently available runner. An unknown creation is not an empty seat.
     val pair = listOf(neon, astra).parallelMap { model ->
-        `kodex agent spawn with fresh context and read-only reviewer assignment`(
-            model, subject.requirements, subject.artifact, subject.primaryEvidence
-        )
+        `Reconcile original child ID, assignment and result; spawn only if confirmed never created`(prior, model) {
+            `kodex agent spawn with fresh context and read-only reviewer assignment`(
+                model, subject.requirements, subject.artifact, subject.primaryEvidence
+            )
+        }.also { `Retain each ID and assignment receipt immediately in the owner's history`(it) }
     }
     // No proposed verdict or peer findings before both first passes. Only these two
     // IDs may be reused across rounds. Missing seats are gaps, never filled locally.
-    var known = subject.establishedFacts
-    var round = `Obtain independent findings in parallel from shared inputs, not peer opinions`(pair, subject)
+    var known = prior?.stillValidFacts(subject) ?: subject.establishedFacts
+    // Keep partial findings private. Finish both independent passes on the same inputs before sharing findings.
+    // On revision use the same pair for affected claims and open disputes; never reissue accepted work.
+    var round = `Collect or resume the matching round, reconciling receipts before submit`(pair, subject, prior)
     while (true) {
         if (round.missingReviewer) return `Report partial evidence and missing review`(round)
         // Include one-sided and shared findings; silence, consensus and coordinator dissent prove nothing.

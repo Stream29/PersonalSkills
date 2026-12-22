@@ -1,6 +1,6 @@
 ---
 name: kanban-planner
-description: Turn kanban problems into proposals. Advance the Discussion queue once or watch for arrivals; hand each proposal to its own review session.
+description: Turn Discussion issues into plans. The bound session reviews the design before requesting a decision or enqueueing. Run once or watch for arrivals.
 ---
 
 # Kanban Planner
@@ -23,11 +23,18 @@ suspend fun advanceDiscussions(board: Path, watch: Boolean = false) = supervisor
 // other owners, deferrals and unchanged waits. Never wait for a user's reply in the queue session.
 private suspend fun prepareIssueReview(issue: Task) {
     val proposal = issue.pendingHandoff ?: `Resume or delegate one read-only subagent per issue`(issue) { solve(issue) }
-    if (!issue.`save if current and hand off only for Planning or a necessary user decision`(proposal)) return
-    // One command: under flock verify revision, reuse or spawnSession(), record the binding,
-    // unlock, then submit reviewIssue once. Resolve uncertain receipts before resending.
-    val session = `Bind or reuse the review session and deliver reviewIssue`(issue)
-    `Report the session link or delivery failure`(session, issue)
+    issue.withFlock {
+        if (!issue.`save if current and hand off only for Planning or a necessary user decision`(proposal)) return
+    }
+    // Prepare the entire first message before creating anything. No root ID is needed in the prompt.
+    val message = `reviewIssue: board, stable filename, saved revision, proposal, reviewDesign with read-only Neon and Astra children when required, grants, limits and self-archive`(issue)
+    val session = issue.withFlock {
+        `Recheck revision and ownership; reconcile binding, prior receipts and any interrupted creation by workspace and card`(issue)
+            ?: `Create the dedicated review root with kodex session spawn --message in the same invocation, using agent-preference`(message)
+    }
+    // Spawn may create the root but fail at submit. Never spawn a replacement on timeout or missing receipt.
+    `Verify the matching first message; only on confirmed non-delivery submit once to that same empty root`(session, message)
+    `Report the confirmed session link or unresolved handoff`(session, issue)
 }
 
 fun solve(issue: Task): Proposal {
@@ -51,21 +58,106 @@ fun solve(issue: Task): Proposal {
     return `Lead with the rule and necessary edits. Show what each consumer sees, including how a missed delivery is recovered`(rule, cases)
 }
 
-// Only the bound Session moves the card. Recheck ownership and revision under flock on writes, never while waiting.
-suspend fun reviewIssue(issue: Task) {
-    var proposal = issue.savedProposal
-    while (issue.phase in setOf(Phase.Discussion, Phase.Planning) && (proposal.readyForPlanning || proposal.needsUser)) {
-        val ready = !proposal.needsUser && proposal.readyForPlanning &&
-            (issue.phase == Phase.Planning || issue.routeConfirmedByMandateOrReply(proposal))
-        if (ready) `Enter or update Planning on this card with the solution, Task Script, dependencies and acceptance`(issue, proposal)
-        val reply = askUser(if (ready) `Discuss this revision or explicitly approve it for Executable`(proposal)
-                            else `Explain the alternatives and ask for the missing decision`(proposal))
-        issue.recordFeedback(proposal, reply)
-        if (reply.defersOrDeclines) return
-        if (ready && issue.phase == Phase.Planning && reply.approvesExecutableForThisCompleteRevision(issue, proposal))
-            return planAndEnqueue(issue)
-        proposal = `Revise in this Session and save; retain the binding across evidence waits`(issue) { solve(issue) }
+// Use this guard for every bound write, including draft corrections during crossCheck. No waits or investigation under lock.
+private fun <T> Task.withCurrentDraft(action: () -> T): T = withFlock {
+    `Reload the unique card by board and stable filename; stop on conflicting binding, ownership or stage`(this)
+    if (`Only phase links changed; verified same targets, design, premises and authorization scope`(this))
+        `Rebind receipts to the equivalent revision`(this)
+    else if (`Draft or premise differs from expected`(this)) throw ReviewOutdated()
+    `Run action and track resulting revision`(action)
+}
+
+private suspend fun reviewDesign(issue: Task, proposal: Proposal): Proposal? {
+    val draft = `Complete the design: edits, Task Script, dependencies and acceptance. For a real choice, first compare
+        feasible alternatives, shared design, recommendation and worst-case costs`(issue, proposal)
+    val subject = issue.withCurrentDraft { `Pin draft and evidence without rewriting unchanged content`(issue, draft) }
+    // Seats belong to this card's design review across revisions. Only conclusions depend on version and premises.
+    val prior = `Recover seats and receipts from the bound root and original card by board, filename and review objective`(issue)
+
+    // Only obvious deletions, reuse or local corrections. A short diff or reuse alone proves nothing.
+    if (!prior.settles(subject)) {
+        val local = !prior.hasAnySeat && !`Open design, state/lifetime change, concurrency, protocol, cross-module coordination or uncertainty`(subject)
+        if (local && `Prove from failing and working cases that one existing rule suffices and preserves all other effects`(subject)) {
+            `Show before/after evidence and why no new mechanism is needed`(subject)
+        } else {
+            // Neither designer, solver nor discovery reviewers count. Same draft and evidence; no peer hints.
+            // Neon: challenge consumer outcomes, failures, cancellation, retry and missed delivery.
+            // Astra: remove a state or layer, split independent lifetimes or reuse a primitive. Which counterexample requires it?
+            // Verify challenges against primary evidence, revise the draft and have the original pair recheck affected claims.
+            crossCheck(subject, prior)
+        }
     }
+
+    // Returning from crossCheck is not a pass. Reuse receipts for unchanged claims, never for a changed design or premise.
+    return issue.withCurrentDraft {
+        `Even on recovery, reconcile the local proof or both reviewer IDs, receipts, resolved findings and reviewed version.
+            Fill only missing records. Return the settled design; on missing review or evidence keep the gap and next step
+            in this Session and return null without asking, enqueueing or archiving`(subject)
+    }
+}
+
+// Only the dedicated bound root moves the card. Recheck ownership and revision under flock on writes, never while waiting.
+suspend fun reviewIssue(issue: Task) {
+    // A new root can start before spawn returns. Wait for the scheduler's short lock, not for another message.
+    issue.withFlock {
+        `Verify unique card and existing ownership by my root ID across revisions. Only for a new claim require the exact
+            handoff revision and unique matching receipt. Stop on conflict`(issue)
+    }
+    if (`This review already concluded on the original card`(issue)) return archiveOwnReview(issue)
+    while (issue.phase in setOf(Phase.Discussion, Phase.Planning)) try {
+        // Normal reply, interrupted save and concurrent edits all resume here. The question pins the version, not the current path.
+        val feedback = `Recover unprocessed decisions and edits across revisions from this root, including recorded but unapplied replies`(issue)
+        val current = issue.withFlock {
+            `Reload the unique bound card. Preserve concurrent edits; record each reply once against its original question and version.
+                Respect closure, holds and refusals despite drift. Never transfer approval to a different plan`(issue, feedback)
+        }
+        if (`User definitively ended the review`(current)) return archiveOwnReview(issue)
+        if (`Review declined or deferred without superseding instructions`(issue)) return
+        var proposal = current.proposal
+        if (current.hasUnappliedEditsOrRouteDecision) {
+            val revision = `Merge outstanding feedback with the latest draft; solve only changed aspects outside the lock`(current)
+            proposal = issue.withCurrentDraft { `Save revision and mark incorporated decisions together`(issue, revision) }
+        }
+        if (!proposal.readyForPlanning && !proposal.needsUser) return `Investigate and retain evidence gaps here`(issue)
+        proposal = reviewDesign(issue, proposal) ?: return
+        val askRoute = proposal.needsUser || (issue.phase == Phase.Discussion &&
+            proposal.readyForPlanning && !issue.routeConfirmedByMandateOrReply(proposal))
+        if (!askRoute) {
+            if (!proposal.readyForPlanning) return `Retain technical gaps with the designer`(issue)
+            issue.withCurrentDraft { `Verify reviewed route; enter or update Planning without changing the design`(issue, proposal) }
+            if (!issue.isFullyPlanned || issue.hasBlockers) return `Retain the gap and next step; execution dependencies only gate Active`(issue)
+        }
+        // Review is not authorization. Apply the board's grant to the whole current plan, not its file or line count.
+        val direct = !askRoute && `Prove simple, safe and bloat-free under the explicit grant; no trade-off, frozen contract change or contrary instruction`(issue)
+        if (!direct && (askRoute || !issue.hasExplicitApprovalFor(proposal))) {
+            issue.withCurrentDraft { `Check the reviewed version and outstanding decision again before presenting`(issue, proposal) }
+            `Resume the matching question or reply before asking once`(issue, proposal) {
+                askUser(if (askRoute) `Recommend a route and ask only for the missing user decision`(proposal)
+                        else `Discuss or approve this complete revision for Executable`(proposal))
+            }
+            continue // Reconcile the reply before deciding whether to revise, close or enqueue.
+        }
+        issue.withCurrentDraft {
+            if (issue.phase != Phase.Planning || !issue.isFullyPlanned || issue.hasBlockers) return
+            `Verify binding, review and current grant or explicit approval for this exact plan; stop on refusal, hold or superseding instructions`(issue, proposal)
+            `Record authority source, revision and reason; never fabricate a reply`(issue)
+            issue.moveTo(Phase.Executable)
+        }
+        if (!`Confirm authorized move by stable filename and receipt, including later phases`(issue)) return
+        return archiveOwnReview(issue)
+    } catch (_: ReviewOutdated) {
+        // Keep the original reviewers. Reconcile feedback against the new version after unwinding the lock.
+        continue
+    }
+}
+
+// A stopped turn, pending question, revision, evidence wait or failed move is not a finished review.
+private fun archiveOwnReview(issue: Task) {
+    `Verify I am the dedicated bound review root, not the scheduler; no outstanding work or unanswered decision`(issue)
+    `Require recorded final closure or confirmed authorized enqueue (including Active or Done); finish reference repairs and release locks`(issue)
+    // Archive the Session, never delete it or advance the card further. On recovery retry only missing cleanup.
+    sh("kodex session archive --agent \"\$KODEX_AGENT_ID\"")
+    `Verify my root ID and archived lifecycle from receipt or agent status; report unresolved failure`()
 }
 
 // macOS, designated Planner only. On this watcher's READY exit or a recovery wake, re-enter
