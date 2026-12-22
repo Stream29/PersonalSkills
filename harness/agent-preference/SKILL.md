@@ -12,10 +12,13 @@ description: Apply on task intake before deciding who executes, including planni
 val astra = code4ai(model = "gpt-6.3-astra")
 // Online agy profile from `kodex acp client list`; repeat --acp-config for both keys.
 val neon = acp("agy", "model=gemini-4-neon", "thought_level=xhigh")
+val helium = acp("agy", "model=gemini-helium", "thought_level=xhigh")
 
 // Guiding principle:
 // - Always use Neon for any task that requires interacting with the user.
-// - Prefer Neon (speed & lower cost) for fast, high-volume, closed-boundary, well-specified work
+// - Prefer Helium (fast and cheap) for pure execution as an AgentScript interpreter:
+//   the plan fixes the steps, branches and completion checks. No design or review remains.
+// - Prefer Neon for other high-volume, closed-boundary, well-specified work
 //   that can be specified constructively (stating what it is / what to do).
 // - Prefer Astra (specify/reduce into constructive tasks, or execute directly) for uncertain,
 //   open-world work that may need mid-flight redesign and can only be specified by boundaries.
@@ -35,6 +38,10 @@ fun handle(work: Work) {
         work.requiresUserInteraction -> neon
         work.isExploration -> neon
         work.isWorkflowPlanning || work.isOpenEndedDesign || work.isUncertainOrBoundaryOnly -> astra
+        // Judge the actual steps, including called skills, not the presence of a script.
+        // At an unscripted decision, Helium returns progress and results to the coordinator
+        // to route only the remaining work through handle.
+        work.isPlanExecution && work.isPureExecution -> helium
         work.isPlanExecution -> {
             // Neon must receive a sufficiently decomposed task: clear scope, dependencies
             // and completion criteria, with no material design decisions left.
