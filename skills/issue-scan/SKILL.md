@@ -14,8 +14,10 @@ description: Review one new behavior for code that can disappear through reuse o
 // Write only history, its lock and authorized Discussion cards; subagents stay strictly read-only.
 fun scanNextBehavior(repository: Path, board: Path, history: Path) {
     val lock = history.sibling(".${history.name}.issue-scan.lock")
-    lock.tryWithExclusiveDirectory(currentRun, reclaimOnlyIfOwnerFinished = true) {
+    val written = lock.tryWithExclusiveDirectory(currentRun, reclaimOnlyIfOwnerFinished = true) {
         val notes = history.forRepository(repository)
+        val pending = `Recover this producer's unfinished handoffs from prior receipts and saved names;
+            require the same owned Discussion edits, not just a matching issue`(notes, board)
         val past = notes.`Use prior notes and cards as evidence, not templates. Later corrections replace earlier conclusions`(
             board.changedEvidence(notes.linkedCards))
         val focus = past.resumeUnblockedWork(board) ?: run {
@@ -30,7 +32,7 @@ fun scanNextBehavior(repository: Path, board: Path, history: Path) {
                 .`Pick the largest plausible maintenance saving after new glue; prefer fresh mechanisms on ties`()
                 ?: repository.sampleEntries(excludeSameBehavior = covered)
                     .`Pick a consequential model error or cheaper equivalent; discount repeats of recent local wins`(learned)
-                ?: return
+                ?: return@tryWithExclusiveDirectory pending
         }
 
         val review = focus.reuseReviewIfSourceUnchangedOr {
@@ -79,6 +81,8 @@ fun scanNextBehavior(repository: Path, board: Path, history: Path) {
         val next = review.`Predict a removable rule or state in an independent unseen behavior and what would refute it. Change direction after repeated local savings`(past)
         notes.`Append once, even without a card. Keep the lesson, not the investigation`(focus.entry, review.revision, lesson, next, cards.names,
             pending = review.blockers + cards.deferred, completed = review.complete && cards.allConfirmed)
-    }
+        `Combine pending and confirmed Discussion writes by saved revision; exclude read-only matches and uncertain writes`(pending, cards)
+    } ?: return
+    syncBoardChanges(*written) // Never include scan history, locks or subsequent Planner changes.
 }
 ```

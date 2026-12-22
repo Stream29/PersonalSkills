@@ -23,9 +23,11 @@ suspend fun advanceDiscussions(board: Path, watch: Boolean = false) = supervisor
 // other owners, deferrals and unchanged waits. Never wait for a user's reply in the queue session.
 private suspend fun prepareIssueReview(issue: Task) {
     val proposal = issue.pendingHandoff ?: `Resume or delegate one read-only subagent per issue`(issue) { solve(issue) }
-    issue.withFlock {
-        if (!issue.`save if current and hand off only for Planning or a necessary user decision`(proposal)) return
+    val handoff = issue.withFlock {
+        issue.`save if current and hand off only for Planning or a necessary user decision`(proposal)
     }
+    syncBoardChanges(issue)
+    if (!handoff) return
     // Prepare the entire first message before creating anything. No root ID is needed in the prompt.
     val message = `reviewIssue: board, stable filename, saved revision, proposal, reviewDesign with read-only Neon and Astra children when required, grants, limits and self-archive`(issue)
     val session = issue.withFlock {
@@ -112,24 +114,32 @@ suspend fun reviewIssue(issue: Task) {
                 Respect closure, holds and refusals despite drift. Never transfer approval to a different plan`(issue, feedback)
         }
         if (`User definitively ended the review`(current)) return archiveOwnReview(issue)
-        if (`Review declined or deferred without superseding instructions`(issue)) return
+        if (`Review declined or deferred without superseding instructions`(issue)) return syncBoardChanges(issue)
         var proposal = current.proposal
         if (current.hasUnappliedEditsOrRouteDecision) {
             val revision = `Merge outstanding feedback with the latest draft; solve only changed aspects outside the lock`(current)
             proposal = issue.withCurrentDraft { `Save revision and mark incorporated decisions together`(issue, revision) }
         }
-        if (!proposal.readyForPlanning && !proposal.needsUser) return `Investigate and retain evidence gaps here`(issue)
-        proposal = reviewDesign(issue, proposal) ?: return
+        if (!proposal.readyForPlanning && !proposal.needsUser) {
+            `Investigate and retain evidence gaps here`(issue)
+            return syncBoardChanges(issue)
+        }
+        proposal = reviewDesign(issue, proposal) ?: return syncBoardChanges(issue)
         val askRoute = proposal.needsUser || (issue.phase == Phase.Discussion &&
             proposal.readyForPlanning && !issue.routeConfirmedByMandateOrReply(proposal))
         if (!askRoute) {
-            if (!proposal.readyForPlanning) return `Retain technical gaps with the designer`(issue)
-            issue.withCurrentDraft { `Verify reviewed route; enter or update Planning without changing the design`(issue, proposal) }
-            if (!issue.isFullyPlanned || issue.hasBlockers) return `Retain the gap and next step; execution dependencies only gate Active`(issue)
+            if (proposal.readyForPlanning) issue.withCurrentDraft {
+                `Verify reviewed route; enter or update Planning without changing the design`(issue, proposal)
+            }
+            if (!proposal.readyForPlanning || !issue.isFullyPlanned || issue.hasBlockers) {
+                `Retain the technical gap and next step with the designer; execution dependencies only gate Active`(issue)
+                return syncBoardChanges(issue)
+            }
         }
         // Review is not authorization. Apply the board's grant to the whole current plan, not its file or line count.
         val direct = !askRoute && `Prove simple, safe and bloat-free under the explicit grant; no trade-off, frozen contract change or contrary instruction`(issue)
         if (!direct && (askRoute || !issue.hasExplicitApprovalFor(proposal))) {
+            syncBoardChanges(issue)
             issue.withCurrentDraft { `Check the reviewed version and outstanding decision again before presenting`(issue, proposal) }
             `Resume the matching question or reply before asking once`(issue, proposal) {
                 askUser(if (askRoute) `Recommend a route and ask only for the missing user decision`(proposal)
@@ -155,6 +165,7 @@ suspend fun reviewIssue(issue: Task) {
 private fun archiveOwnReview(issue: Task) {
     `Verify I am the dedicated bound review root, not the scheduler; no outstanding work or unanswered decision`(issue)
     `Require recorded final closure or confirmed authorized enqueue (including Active or Done); finish reference repairs and release locks`(issue)
+    syncBoardChanges(issue) // Leave any later Worker move to its owner.
     // Archive the Session, never delete it or advance the card further. On recovery retry only missing cleanup.
     sh("kodex session archive --agent \"\$KODEX_AGENT_ID\"")
     `Verify my root ID and archived lifecycle from receipt or agent status; report unresolved failure`()

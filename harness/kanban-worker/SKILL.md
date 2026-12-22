@@ -14,6 +14,10 @@ suspend fun consumeExecutableQueue(board: Path, watch: Boolean = false) {
     val policy = `Reuse the agreed policy; confirm missing scope, arrivals, limits or delegation once via askUser`(board, watch)
     while (true) {
         val state = reconcileQueue(board, policy)
+        // Do not wait for the queue to empty. Include finished child handoffs even after cards leave Active.
+        val batch = `Collect this owner's saved milestones, blocks and completions, including pending handoffs
+            on recovery or a changed grant. Skip unchanged waits and already delivered revisions`(state)
+        if (batch.isNotEmpty()) syncBoardChanges(*batch)
         if (dispatchReadyWork(state, policy)) continue
         if (state.running.isEmpty()) {
             `Report changed outcomes and blockers`(state)
