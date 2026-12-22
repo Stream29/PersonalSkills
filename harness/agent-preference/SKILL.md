@@ -12,6 +12,12 @@ description: Apply on task intake before deciding who executes, including planni
 val astra = code4ai(model = "gpt-6.3-astra")
 // Online agy profile from `kodex acp client list`; repeat --acp-config for both keys.
 val neon = acp("agy", "model=gemini-4-neon", "thought_level=xhigh")
+// Online Gemini Web Task ACP profile on xiaoxin (separate Ultra quota; see `gemini-web-acp` skill).
+// Cost-saving offload for non-interactive, read-heavy Neon work (exploration, audits, crossCheck Neon seat);
+// adapter enforces hard max_concurrent=4 fail-fast—fall back to `neon` if offline, at capacity, or in cooldown.
+// Note: Web Task mode has no `xhigh` toggle (pre-applies `high` + server Task reasoning); keep write-heavy
+// execution, user interaction, and high-frequency unattended cron on native `neon`.
+val webNeon = acp("Gemini Web Task", "model=neon", "thought_level=high", "mode=task")
 
 // Guiding principle:
 // - Always use Neon for any task that requires interacting with the user.
@@ -31,8 +37,10 @@ fun handle(work: Work) {
     // Checking sources stays with the executor. Review evaluates an existing artifact or conclusion.
     if (work.isReviewOrVerification) return crossCheck(work)
 
+    val readNeon = if (webNeon.isOnline) webNeon else neon
     val executor = when {
-        work.requiresUserInteraction || work.isExploration -> neon
+        work.requiresUserInteraction -> neon
+        work.isExploration -> readNeon
         work.isWorkflowPlanning || work.isOpenEndedDesign || work.isUncertainOrBoundaryOnly -> astra
         work.isPlanExecution -> {
             // Neon must receive a sufficiently decomposed task: clear scope, dependencies
@@ -45,7 +53,8 @@ fun handle(work: Work) {
                 is Decomposed -> return `Route each resulting task through handle`(decision.tasks) // Astra-ready execution tasks are cleared
             }
         }
-        else -> neon // constructive, closed-boundary work
+        work.isReadHeavy -> readNeon
+        else -> neon // write-heavy or constructive closed-boundary work
     }
     // Reuse a matching agent or `kodex agent spawn --name ... --stdin` with explicit runner.
     // No standalone CLI, native subagent tool or session fallback. Report spawn rejection.
@@ -67,7 +76,8 @@ fun crossCheck(subject: Subject) {
     // One owner per objective. Tell both participants to investigate directly, not re-delegate.
     // Never count the coordinator or author, even if the model matches. No forks.
     // Audit both defects/gaps and optimality/ablation: challenge redundant layers and defensive bloat instead of only stacking patches.
-    val pair = listOf(neon, astra).parallelMap { model ->
+    val reviewNeon = if (webNeon.isOnline) webNeon else neon
+    val pair = listOf(reviewNeon, astra).parallelMap { model ->
         `kodex agent spawn with fresh context and read-only reviewer assignment`(
             model, subject.requirements, subject.artifact, subject.primaryEvidence
         )
