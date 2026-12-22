@@ -7,15 +7,18 @@ description: Apply on task intake before deciding who executes, including planni
 
 ```kotlin
 // User choices override defaults. Resolve lazily for the target environment; never pin IDs.
-// Match code4ai via `kodex provider list` or a confirmed current code4ai configuration.
+// Match Responses providers via `kodex provider list` or a confirmed current configuration.
 // A denied lookup is not evidence of absence. Report unresolved settings; never guess IDs.
 val astra = code4ai(model = "gpt-6.3-astra")
+// DeepSeek Flash Max: DeepSeek (deepseek_responses), --provider <id> --model deepseek-flash --reasoning-effort max.
+val deepseek = responses("DeepSeek", model = "deepseek-flash", reasoningEffort = "max")
 // Online agy profile from `kodex acp client list`; repeat --acp-config for both keys.
 val neon = acp("agy", "model=gemini-4-neon", "thought_level=xhigh")
 val helium = acp("agy", "model=gemini-helium", "thought_level=xhigh")
 
 // Guiding principle:
-// - Always use Neon for any task that requires interacting with the user.
+// - DeepSeek Flash Max is exceptionally fast. Prefer it ONLY for fixed user dialogue.
+//   Use Neon when the interactive role itself must also do substantive work.
 // - Prefer Helium (fast and cheap) for pure execution as an AgentScript interpreter:
 //   the plan fixes the steps, branches and completion checks. No design or review remains.
 // - Prefer Neon for other high-volume, closed-boundary, well-specified work
@@ -25,17 +28,34 @@ val helium = acp("agy", "model=gemini-helium", "thought_level=xhigh")
 // For optional planning, delegation, handoffs or review, compare against continuing locally:
 // E[loss avoided + time saved] > E[extra inference + coordination + delay + false positives].
 // Judge qualitatively; never invent scores or waive requested work.
+// Classify the assigned role, not whether this particular turn needs a question.
+fun Work.isFixedDialogue() =
+    `Own user dialogue in a fixed workflow: present verified material, ask prepared questions and relay replies.
+        May dispatch owners and apply exact receipts, even when an existing grant skips the question.
+        Every substantive decision and revision belongs to someone else`(this)
+
 fun handle(work: Work) {
+    // Choose the dialogue runner at root creation. A child can only ask its parent.
+    if (work.isFixedDialogue()) return `Run the fixed workflow in this root; do not spawn a dialogue relay`(work)
+    if (currentAgent.matches(deepseek)) {
+        // Before all local shortcuts, including trivial execution and review. Never infer approval.
+        return `Resume the owner or delegate via Kodex: Astra for design, trade-offs and revisions;
+            Neon for investigation and verification. The owner handles execution and any required
+            independent crossCheck. Await a user-ready answer or question`(work, astra, neon)
+    }
     // The coordinator owns communication, integration and delivery. Assigned reviewers
     // investigate directly without routing their assignment back through this policy.
     if (work.isAssignedReviewPass) return executeLocally(work)
     // Route by the current deliverable. Research is a method, not a separate assignment.
     // "How does it work?" is exploration; "Which approach should we adopt?" is design.
     // Checking sources stays with the executor. Review evaluates an existing artifact or conclusion.
-    if (work.isReviewOrVerification) return crossCheck(work)
+    if (work.isReviewOrVerification) {
+        crossCheck(work)
+        return
+    }
 
     val executor = when {
-        work.requiresUserInteraction -> neon
+        work.requiresUserInteraction -> neon // mixed interaction and substantive work
         work.isExploration -> neon
         work.isWorkflowPlanning || work.isOpenEndedDesign || work.isUncertainOrBoundaryOnly -> astra
         // Judge the actual steps, including called skills, not the presence of a script.
@@ -55,7 +75,7 @@ fun handle(work: Work) {
         }
         else -> neon // constructive closed-boundary work
     }
-    // Reuse a matching agent or `kodex agent spawn --name ... --stdin` with explicit runner.
+    // Reuse a matching agent or `kodex agent spawn --name ... --message ...` with explicit runner.
     // No standalone CLI, native subagent tool or session fallback. Report spawn rejection.
     val result = when {
         currentAgent.matches(executor) -> executeLocally(work)
@@ -71,7 +91,7 @@ fun handle(work: Work) {
     if (needsReview) crossCheck(result)
 }
 
-fun crossCheck(subject: Subject, prior: Review? = null) {
+fun crossCheck(subject: Subject, prior: Review? = null): Review {
     // One owner per objective. Tell both participants to investigate directly, not re-delegate.
     // Never count the coordinator or author, even if the model matches. No forks.
     // Audit both defects/gaps and optimality/ablation: challenge redundant layers and defensive bloat instead of only stacking patches.
@@ -85,12 +105,13 @@ fun crossCheck(subject: Subject, prior: Review? = null) {
     }
     // No proposed verdict or peer findings before both first passes. Only these two
     // IDs may be reused across rounds. Missing seats are gaps, never filled locally.
+    var current = subject
     var known = prior?.stillValidFacts(subject) ?: subject.establishedFacts
     // Keep partial findings private. Finish both independent passes on the same inputs before sharing findings.
     // On revision use the same pair for affected claims and open disputes; never reissue accepted work.
     var round = `Collect or resume the matching round, reconciling receipts before submit`(pair, subject, prior)
     while (true) {
-        if (round.missingReviewer) return `Report partial evidence and missing review`(round)
+        if (round.missingReviewer) return `Report and return incomplete review with receipts and missing seat`(current, pair, round, known)
         // Include one-sided and shared findings; silence, consensus and coordinator dissent prove nothing.
         // Accept or dismiss only after peer challenge and verified primary evidence establishing or refuting
         // the claim and its impact (e.g. actual entry points/guards for code defects; equivalence/unreachability for ablation).
@@ -100,23 +121,31 @@ fun crossCheck(subject: Subject, prior: Review? = null) {
         val next = `Reconcile checked defects, counterexamples, and ablation opportunities`(known, checked)
         val delta = `Semantic changes excluding repetition and rewording`(known, next)
         known = next
-        val affected = `Apply only confirmed authorized corrections once per scope; invalidate affected claims`(known)
+        val (revised, affected) = `Apply only confirmed authorized corrections once per scope;
+            invalidate affected claims and return the resulting subject and affected scope`(current, known)
+        current = revised
         // Exploration: resolve the dispute or meet the requested review. Verification: support material claims.
-        if (affected.isEmpty() && known.disputes.isEmpty() && subject.objectiveSatisfied(known)) return
+        if (affected.isEmpty() && known.disputes.isEmpty() && current.objectiveSatisfied(known))
+            return `Return the settled final artifact and premises with both IDs, matching receipts and resolved findings`(current, pair, known, round)
         // Bound follow-ups to the finite review scope: select only unchallenged claims/rebuttals, affected scopes,
         // or untried decisive evidence paths (consume once; exclude stalled, cycling, or restated work).
         val pending = `Select remaining cross-checks, affected scopes, and untried decisive evidence paths`(known, delta, affected, round)
-        if (pending.isEmpty()) return `Report unresolved gaps, not success`(known)
+        if (pending.isEmpty()) return `Report and return incomplete review with receipts and unresolved gaps`(current, pair, round, known)
         round = `Reuse both agents to challenge claims and rebuttals, pursue untried evidence, and recheck changes`(
-            pair, pending
+            pair, current, pending
         )
     }
 }
 
-/** Only on explicit request for an independent session. */
-fun spawnSession(targetEnv: Environment = CurrentEnvironment) {
+/** Only on explicit request for an independent session. Explicit runner requirements take precedence. */
+fun spawnSession(targetEnv: Environment = CurrentEnvironment, work: Work? = null): Session {
+    if (work?.isFixedDialogue() == true) {
+        // Missing or ambiguous DeepSeek provider: report the gap, never inherit or fall through to ACP.
+        return `Run kodex session spawn once with the resolved Responses flags, the workspace in --cwd
+            and the complete first --message. Retain both creation and submission receipts`(targetEnv, deepseek, work)
+    }
     val agyClientId = `Find online agy ACP profile ID for`(targetEnv, sh("kodex acp client list"))
-    if (agyClientId != null) {
+    return if (agyClientId != null) {
         `Run kodex session spawn`(
             acpClient = agyClientId,
             acpConfig = listOf("model=gemini-4-neon", "thought_level=high"),
