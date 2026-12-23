@@ -13,7 +13,12 @@ description: Turn Discussion issues into plans once or watch for arrivals. Each 
 // One pass by default. In watch mode arm before scanning, then leave the watcher armed between turns.
 suspend fun advanceDiscussions(board: Path, watch: Boolean = false) = supervisorScope {
     if (watch) armDiscussionWatcher(board)
-    for (issue in `Claim eligible Discussion cards within the current mandate`(board)) {
+    val batch = `Claim eligible Discussion cards within the current mandate. Revisit dependencies when
+        their source gains a result, changes owner or plan, withdraws it or delivers, even if this card is untouched`(board)
+    `Before dispatch, share related evidence and existing plan revisions by the rule they affect.
+        Assign known common work once: prefer its current owner, otherwise one eligible stable filename.
+        Give peers their distinct cases to check. A shared file or topic alone proves no overlap`(batch)
+    for (issue in batch) {
         launch { prepareIssueReview(issue) }
     }
 }
@@ -21,9 +26,18 @@ suspend fun advanceDiscussions(board: Path, watch: Boolean = false) = supervisor
 // Reconcile by board + stable filename, revision and receipts. Skip empty cards, templates,
 // other owners, deferrals and unchanged waits. Never wait for a user's reply in the queue session.
 private suspend fun prepareIssueReview(issue: Task) {
-    val proposal = issue.pendingHandoff ?: `Resume or delegate one read-only subagent per issue`(issue) { solve(issue) }
+    // A matching result covering every case is reusable. An assignment alone is not coverage.
+    val result = issue.pendingHandoff ?: issue.confirmedCoverageWithoutNewEvidence
+        ?: issue.`If all work awaits another card's unsaved result and there is no independent case,
+            new evidence or decision here, return a dependency on its stable filename, otherwise null`()
+        ?: `Resume or delegate one read-only solver per card. Send original and
+            related evidence, constraints and division of work. Follow the invariant beyond the reported path;
+            reuse common work and solve the uncovered cases, not unrelated issues`(issue) { solve(issue) }
+    val proposal = `Reconcile by effect against current revisions, using the same owner order for late matches.
+        Record pending dependencies on this card without a second plan or review. Link proven coverage
+        and keep independent gaps. Never count a plan as delivery or transfer ownership or approval`(issue, result)
     val handoff = issue.withFlock {
-        issue.`save if current and hand off only for Planning or a necessary user decision`(proposal)
+        issue.`save if current and hand off only for remaining planning work or a necessary user decision`(proposal)
     }
     syncBoardChanges(issue)
     if (!handoff) return
@@ -31,8 +45,9 @@ private suspend fun prepareIssueReview(issue: Task) {
     val work = `Prepare fixed user dialogue in the board workspace. First message: read kanban-planner
         (reviewIssue, withCurrentDraft, archiveOwnReview) and its needed imports (kanban-workflow,
         ask-user, agent-preference); do not load better-code-abstract in this root. Call reviewIssue
-        on this board, stable filename and saved revision. Include proposal, evidence, grants and
-        limits. Dispatch planRevision to Astra, present reviewed choices, apply recorded decisions
+        on this board, stable filename and saved revision. Include proposal, invariant, affected paths, evidence and current
+        route and enqueue grants with sources, scope and overrides. Forward them to planRevision.
+        Use its reviewed decision, not a second technical approval gate. Apply recorded decisions
         and self-archive only on confirmed enqueue or explicit closure. Never implement`(issue, proposal)
     require(work.isFixedDialogue())
     val session = issue.withFlock {
@@ -59,7 +74,8 @@ suspend fun reviewIssue(issue: Task) {
             including user_note and recorded inputs whose actions have not finished`(issue)
         val current = issue.withFlock {
             `Reload the unique bound card. Preserve edits; associate each input once with its original question
-                and revision. Later objections suspend approval. Keep refusals and holds until explicitly superseded:
+                and revision. Later objections suspend approval; a superseded question cannot authorize a new draft.
+                Keep refusals and holds until explicitly superseded:
                 distinguish pausing the review from confirming a route but withholding enqueue.
                 Recover each unfinished move by receipt, not by whether an answer was saved`(issue, events)
         }
@@ -74,7 +90,7 @@ suspend fun reviewIssue(issue: Task) {
             later messages or ambiguity. Never reuse an answered question as the next question`(current)
         val revision = if (saved == null) {
             `Resume the original Astra designer by card and receipt, or assign once via kodex agent spawn.
-                Send the snapshot and all outstanding feedback intact. Retain the child ID, submit only missing
+                Send the snapshot, current grants and all outstanding feedback intact. Retain the child ID, submit only missing
                 work and await the actual result. Reconcile uncertain delivery; never spawn a replacement`(astra, current) {
                     planRevision(current)
                 }
@@ -92,7 +108,7 @@ suspend fun reviewIssue(issue: Task) {
                     against the move receipt, preserving any separate enqueue approval or hold`(issue, action)
                 if (action.enqueueOnHold) return@withCurrentDraft action
                 if (action.hasEnqueueAuthority) {
-                    `Immediately recheck binding, Planning, completeness, no planning blocker or newer input.
+                    `Immediately recheck binding, Planning, completeness, no unresolved decision, hold, planning blocker or newer input.
                         Require explicit approval of this version or Astra's direct-entry proof under the current
                         board grant. On drift throw ReviewOutdated; otherwise record source, revision and reason`(issue, action)
                     issue.moveTo(Phase.Executable)
@@ -108,10 +124,15 @@ suspend fun reviewIssue(issue: Task) {
         syncBoardChanges(issue)
         // Route only, no hold and no prepared approval: the consumed choice cannot match again.
         if (saved != null && step.routeConfirmed && step.questions.isEmpty()) continue
-        issue.withCurrentDraft { `Recheck the version and outstanding decision before presenting`(issue, step) }
+        // Never turn missing technical proof into a request for the user to review the work.
+        if (step.questions.isEmpty()) return
+        issue.withCurrentDraft { `Require this version still lacks the named decision or authority before presenting`(issue, step) }
         // Use the full ask ID or kodex ask list --agent <own root>. A lost receipt is not proof of absence.
-        val ask = `Recover only this outstanding decision by revision, purpose and ask ID. Only if absent,
-            show Astra's explanation and recommendation and ask once. Retain the ID and revision on creation`(step) {
+        val ask = `Recover by purpose, revision and ask ID. Reuse a pending route question if its choices
+            and consequences are unchanged; never transfer approval to a changed plan. If replacing an
+            obsolete ask, withdraw it where supported or identify its ID as obsolete in the replacement.
+            Never answer for the user. Only for a missing decision, show Astra's recommendation, ask once
+            and retain the ID and revision`(step) {
             askUser(step.questions)
         }
         if (!ask.answered) return // Resume on reply; no second wait or duplicate question.
@@ -124,22 +145,36 @@ suspend fun reviewIssue(issue: Task) {
 
 fun solve(issue: Task): Proposal {
     val goal = `Separate the required outcome and constraints from the suggested fix`(issue)
-    val cases = `Trace the failure and its closest working counterpart to the outcome each consumer needs`(issue)
-    if (cases.alreadyCover(goal)) return `Show what covers the need and what remains unexplained`(cases)
-
+    val paths = `Trace the failure and its closest working counterpart. What must remain true for whom,
+        at what point? Follow that fact to its owner and the real paths that establish, invalidate or rely on it`(issue, goal)
     // Solver loads ~/.agents/skills/better-code-abstract/SKILL.md for understandCodeModel.
-    val model = cases.relevantCode?.let(::understandCodeModel)
-    // Solve desired = f(observed) before changing the inputs. Try deletion before replacement.
-    val rule = `Derive the simplest rule at the point of use, treating internal assertions as hypotheses`(goal, model, cases)
-    // Identical observations needing different actions, a missing capability or a cost bound can force a wider change.
-    if (rule.fallsShort) `Use the counterexample to revise the model around the distinctions consumers need
-        and who owns each decision, or adapt a peer's mechanism whose premises hold here`(rule, cases)
+    val model = paths.relevantCode?.let(::understandCodeModel)
+    // The first report is a witness. Generalize before declaring coverage or minimizing edits.
+    val cases = `Extend the original cases by varying identity, cardinality and lifetime along real paths.
+        Substitute another producer or consumer. For shared state, interleave independent actors before and
+        after effects and acknowledgements. Can identical local observations require different actions?
+        Separate proof of a past effect, current truth and permission to act again. Keep the shortest
+        distinguishing histories through recovery. For duplication, vary one requirement and trace the
+        changes it forces even when today's outputs agree`(goal, paths, model)
+    if (cases.isNotEmpty() && cases.all { it.provenCoveredIncludingCost })
+        return `Show coverage of the invariant across these paths and any unexplained observations`(cases)
+
+    val rule = `Compare a local repair with one rule at the owner covering all cases. Derive outcomes from
+        existing facts before adding state; try deletion or reuse. Minimize total cost including repeated
+        fixes and future changes, not files touched. Treat implementation assertions as hypotheses.
+        Broader analysis grants no broader authority. Require an established promise or explicit goal
+        to extend effects or revocation to other actors. Otherwise identify the valid actions a stronger
+        guarantee could reject and keep it out of the fix and acceptance`(goal, model, cases)
+    if (rule.fallsShort) `Revise the model or adapt a peer mechanism. Recheck against the same cases;
+        retain any unresolved counterexample as a gap, not a ready plan`(rule, cases)
 
     // Derive recovery from the retry's actual return value. No new write does not imply prior delivery.
     for (gap in rule.interruptibleHandoffs) {
         val replay = `Stop after the effect but before notification. Follow the next attempt through acknowledgement`(gap)
         `Correct the rule to recover any missed delivery without repeating the effect. Reconcile unknown outcomes`(rule, replay)
     }
+    `Keep the invariant, decisive histories and affected paths together on the original proposal.
+        Separate only what would still fail after the common fix. Flag changes outside the mandate`(rule, cases)
     if (rule.needsEvidence) return `Keep what holds and identify the observation that would change the choice`(rule)
     if (rule.needsUser) return `Give the common solution and recommendation. Compare worst-case totals including the first attempt; ask only for the trade-off`(rule)
     return `Lead with the rule and necessary edits. Show what each consumer sees, including how a missed delivery is recovered`(rule, cases)
@@ -159,8 +194,9 @@ private fun <T> Task.withCurrentDraft(action: () -> T): T = withFlock {
 // Reuse the queue's solve result. The investigator and the two independent review seats are distinct.
 // Designer and review seats load ~/.agents/skills/better-code-abstract/SKILL.md when modeling or auditing representation.
 private suspend fun planRevision(issue: Task): Proposal {
-    val proposal = `Use the latest draft and all outstanding messages, notes, choices and edits. Reuse unchanged
-        work; solve only changed aspects. Return incorporated input IDs. Never infer approval from feedback`(issue)
+    val proposal = `Use the latest draft and all outstanding messages, notes, choices and edits. Reuse valid
+        work; apply solve to missing or changed premises, including a legacy draft scoped only to the symptom.
+        Return incorporated input IDs. Never infer approval from feedback`(issue)
     if (proposal.needsEvidence) {
         val facts = `Resume or assign read-only Neon for the missing facts only; await cited evidence`(neon, proposal)
         if (!facts.sufficient) return `Return the gap and next step without an action`(proposal, facts)
@@ -171,11 +207,14 @@ private suspend fun planRevision(issue: Task): Proposal {
         original value even if the interface must change. Can the consumer still distinguish its roles after
         forwarding or decoding? If a branch, overload or local patch duplicates a decision or admits impossible
         combinations, try deriving the outputs from one fact at its owner.
-        Equivalence requires unchanged contracts and constraints, with the same actions, observations and effects
-        through recovery. Any public or frozen contract change is a real choice: show each option's affected
-        interfaces and compatibility costs side by side for explicit approval.
-        For a real choice, first compare feasible alternatives, shared design, recommendation and worst-case costs.
-        Complete the design: edits, Task Script, dependencies and acceptance`(issue, proposal)
+        Trace actual callers, supported external uses and prior product decisions through failure and recovery.
+        Prefer one source of truth and migrate its consumers. Remove redundant surfaces, not capabilities.
+        If a simplification alone would drop a working path (e.g. manual entry absent from a catalog),
+        fix the proposal to keep it. Ask only when the goal itself forces a trade-off.
+        Settle engineering alternatives by evidence. For a remaining user choice, compare the concrete
+        outcomes and worst-case costs; finish the recommended branch when possible before asking.
+        Reuse the solver's cases in edits, Task Script, dependencies and acceptance. Account for affected
+        paths by change, existing coverage or a concrete distinction`(issue, proposal)
     val subject = `Pin the exact proposed text, base revision, premises and evidence for review`(issue, draft)
     // Seats belong to this card's design review across revisions. Only conclusions depend on version and premises.
     val prior = `Recover seats and receipts from the original card, bound root and designer history by board, filename and objective`(issue)
@@ -187,8 +226,8 @@ private suspend fun planRevision(issue: Task): Proposal {
             `Return a local proof bound to this text, premises and before/after evidence`(subject)
         } else {
             // Two independent read-only children. Neither designer, solver nor investigator counts. No peer hints.
-            // Neon: challenge consumer outcomes, failures, cancellation, retry and missed delivery.
-            // Astra: remove a state or layer, split independent lifetimes or reuse a primitive.
+            // Effects seat: try to break the rule through a different reachable path, cancellation, retry or missed delivery.
+            // Simplicity seat: challenge both repeated local fixes and needless unification of independent lifetimes.
             // What counterexample requires this representation, not just the behavior it implements?
             // Astra adjudicates against primary evidence. Correct only the proposed text; the original pair rechecks affected claims.
             crossCheck(subject, prior)
@@ -199,19 +238,29 @@ private suspend fun planRevision(issue: Task): Proposal {
     val reviewed = `Take the final reviewed text and premises only with a local proof or both seat IDs,
         matching receipts and resolved findings`(review)
         ?: return `Return the latest draft, receipts, gap and next step without an action`(review)
-    if (reviewed.hasTechnicalBlockers || (!reviewed.readyForPlanning && !reviewed.needsUser))
+    // Depth of review does not determine who decides. Reassess the settled text, not a solver's flag.
+    val choice = `What would the user have to give up or newly accept that their decisions do not settle?
+        Name the affected consumer and consequence: lost capability, incompatible promise, material cost,
+        irreversible risk or an explicitly reserved change (including frozen semantics).
+        Correct conflicts with known requirements instead of offering them again. No hypothetical vetoes.
+        Missing technical facts are gaps, not choices. History guides design, never grants permission`(issue, reviewed)
+    if (reviewed.hasTechnicalBlockers || choice.needsEvidence || (!reviewed.readyForPlanning && !choice.requiresUser))
         return `Return the planning gap and next step without an action`(reviewed)
-    val askRoute = reviewed.needsUser || (reviewed.readyForPlanning && issue.phase == Phase.Discussion &&
-        !issue.routeConfirmedByMandateOrReply(reviewed))
-    val complete = reviewed.readyForPlanning && reviewed.isFullyPlanned && !reviewed.hasBlockers
+    val askRoute = choice.requiresUser || (issue.phase == Phase.Discussion && !issue.routeConfirmedByMandateOrReply(reviewed))
+    // A pending choice may block the move without preventing review of a complete recommended option.
+    val complete = `This exact option has a complete plan and no planning blocker beyond the decision itself`(reviewed)
     if (!askRoute && !complete) return `Return the planning gap and next step without an action`(reviewed)
-    val direct = !askRoute && !issue.enqueueOnHold && `Prove the whole plan simple, safe and bloat-free under an explicit board grant;
-        no trade-off, frozen contract change or contrary instruction`(issue, reviewed)
-    // Review is not authorization. A route choice alone never authorizes enqueue.
-    return `Return final text, receipts, route status, holds and any direct-entry proof. Supply the explanation,
-        recommendation and only the missing decision. Bind each option to its version and effect: send revisions
-        back here, confirm a route with or without an enqueue hold, or explicitly approve enqueue. Combine route
-        and approval only for a complete reviewed plan. Never request held or already granted approval`(issue, reviewed, askRoute, complete, direct)
+    val direct = complete && !askRoute && !issue.enqueueOnHold && `Apply only the explicit board grant to
+        this whole version. For simple, safe, bloat-free work show the single rule, preserved obligations,
+        bounded effects and why additions are necessary. A shared derivation replacing copies can qualify
+        even across public APIs or modules. Neither line count nor reviewer count decides.
+        Exclude contrary instructions, required individual approval and unapproved frozen changes`(issue, reviewed)
+    // Route alone is not enqueue approval. Recheck independent authority after a reply or revision.
+    return `Return final text, receipts, route, holds and authority with its source, version and reason.
+        No question when covered. Otherwise ask only for the missing decision or permission, naming
+        the concrete consequence. For a complete reviewed option offer route plus explicit enqueue in
+        one answer, not two prompts. Distinguish route only, revision and deferral. Never ask for held
+        or already granted approval`(issue, reviewed, choice, askRoute, complete, direct)
 }
 
 // A stopped turn, pending question, revision, evidence wait or failed move is not a finished review.
