@@ -7,7 +7,6 @@ description: Turn Discussion issues into plans once or watch for arrivals. Each 
 
 ```kotlin
 @file:Import("../kanban-workflow/SKILL.md")
-@file:Import("../../skills/better-code-abstract/SKILL.md")
 @file:Import("../ask-user/SKILL.md")
 @file:Import("../agent-preference/SKILL.md")
 
@@ -29,9 +28,11 @@ private suspend fun prepareIssueReview(issue: Task) {
     syncBoardChanges(issue)
     if (!handoff) return
     // New roots only. A change of model or revision never replaces a bound session.
-    val work = `Prepare fixed user dialogue in the board workspace. First message: read kanban-planner,
-        call reviewIssue on this board, stable filename and saved revision. Include proposal, evidence,
-        grants and limits. Dispatch planRevision to Astra, present reviewed choices, apply recorded decisions
+    val work = `Prepare fixed user dialogue in the board workspace. First message: read kanban-planner
+        (reviewIssue, withCurrentDraft, archiveOwnReview) and its needed imports (kanban-workflow,
+        ask-user, agent-preference); do not load better-code-abstract in this root. Call reviewIssue
+        on this board, stable filename and saved revision. Include proposal, evidence, grants and
+        limits. Dispatch planRevision to Astra, present reviewed choices, apply recorded decisions
         and self-archive only on confirmed enqueue or explicit closure. Never implement`(issue, proposal)
     require(work.isFixedDialogue())
     val session = issue.withFlock {
@@ -46,6 +47,7 @@ private suspend fun prepareIssueReview(issue: Task) {
 
 // DeepSeek Flash Max is the bound dispatcher, not a designer, reviewer or Worker.
 // Same entry on first delivery, reply, child completion and recovery. Only this root asks or writes the card.
+// Load only reviewIssue's imports here (not better-code-abstract); keep receipt, hash and version checks local.
 suspend fun reviewIssue(issue: Task) {
     // The root can start before spawn returns. Wait for the queue's short lock, not another message.
     issue.withFlock {
@@ -125,6 +127,7 @@ fun solve(issue: Task): Proposal {
     val cases = `Trace the failure and its closest working counterpart to the outcome each consumer needs`(issue)
     if (cases.alreadyCover(goal)) return `Show what covers the need and what remains unexplained`(cases)
 
+    // Solver loads ~/.agents/skills/better-code-abstract/SKILL.md for understandCodeModel.
     val model = cases.relevantCode?.let(::understandCodeModel)
     // Solve desired = f(observed) before changing the inputs. Try deletion before replacement.
     val rule = `Derive the simplest rule at the point of use, treating internal assertions as hypotheses`(goal, model, cases)
@@ -154,6 +157,7 @@ private fun <T> Task.withCurrentDraft(action: () -> T): T = withFlock {
 
 // Astra designer only. Work on the supplied snapshot, never edit the board, ask the user or execute the plan.
 // Reuse the queue's solve result. The investigator and the two independent review seats are distinct.
+// Designer and review seats load ~/.agents/skills/better-code-abstract/SKILL.md when modeling or auditing representation.
 private suspend fun planRevision(issue: Task): Proposal {
     val proposal = `Use the latest draft and all outstanding messages, notes, choices and edits. Reuse unchanged
         work; solve only changed aspects. Return incorporated input IDs. Never infer approval from feedback`(issue)

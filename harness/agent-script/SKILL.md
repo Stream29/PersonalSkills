@@ -15,7 +15,7 @@ description: Use to author, plan, and execute structured agent tasks and workflo
 // In project tasks, import shared skills from ~/.agents/skills/<name>/SKILL.md (expand ~ in the
 // executing environment). Use relative paths for project-specific skills and other task documents.
 // Update import paths when tasks move.
-// Before executing an imported function, read its document and transitive imports.
+// Before executing an imported function, read only the documents needed by that entry point (and transitive imports it actually calls), not unrelated file-level imports.
 @file:Import("../executable/2026-11-05-restack-app-tracing.md") // subtask
 @file:Import("~/.agents/skills/checklist-workflow/SKILL.md")  // shared skill
 @file:Import("../../.agents/skills/review-infra/SKILL.md")     // project skill
