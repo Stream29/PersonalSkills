@@ -9,8 +9,29 @@ description: Use when authoring or reviewing agent skills to ensure they are pro
 @file:Import("../../harness/agent-script/SKILL.md")
 @file:Import("../../harness/ask-user/SKILL.md")
 
+// Start from the work owed, even when there was no spawn, read or complaint.
+fun reviewExecutionCost(history: History): List<Finding> {
+    val decisions = `Trace each requirement to the responsible agent, options and inputs available
+        at decision time, then to the result, its use and any rework`(history)
+    // Respect user choices, roles, required independent review and actual runner availability.
+    `Compare local work, resuming the owner and a scoped subagent under the applicable agent-preference.
+        Look for missed delegation (e.g. bulk investigation crowding out the parent) and needless
+        delegation (e.g. a relay or duplicate with no independent value)`(decisions)
+    // Check what this agent saw, not what another agent read. Account for injection, handoffs,
+    // changed revisions and compaction. No read event or citation alone proves nothing.
+    `Match required facts and rules to the context actually delivered before each decision.
+        Identify redundant loads and missing prerequisites; distinguish visible but ignored guidance`(decisions)
+    `Check split calls, repeated reads, oversized returns and avoidable scripts`(decisions)
+    // Count parent and child inputs, outputs, coordination and repairs. Use measured usage when
+    // available; otherwise cite concrete work added or avoided, not invented token savings.
+    return `Show the consequence and a lower-cost path to a correct result preserving permissions,
+        independence, useful parallelism, outputs, errors and recovery, or mark unverified`(decisions)
+}
+
 // Logical steps are not model turns. Optimize total cost to a correct result, not call count.
 fun planToolCalls(model: Workflow, history: History) {
+    val costs = reviewExecutionCost(history)
+    `Specify only non-obvious delegation boundaries, required inputs and what each handoff must return`(model, costs)
     // For investigation, teach data relationships, evidence and pitfalls. Let the agent compose
     // queries for the case. Bundle code only if actual runs show a stable operation whose
     // reliability or cost benefit outweighs maintaining it.
@@ -70,9 +91,7 @@ fun reviewSkill(skillPath: Path, cases: List<Case>) {
             // the safe parts cannot run.
             val run = `Have a subagent run the case with the skill`(skillPath, case)
             val output = `Compare the run with the user's finished output: content, selection, naming, location, side effects`(run, case.reference)
-            // Compare real traces, not call counts. Could existing tools replace a bundled script
-            // or avoid exporting data only to filter it again? Check what the skill actually caused.
-            val cost = `Identify repeated reads, excess context and split calls; show a cheaper equivalent preserving errors, recovery and outputs or mark unverified`(run, case)
+            val cost = reviewExecutionCost(`Pair the run's trace with the corresponding historical decisions`(run, case))
             output to cost
         }
         `Fix output regressions and avoidable cost caused by the skill or missing guidance`(skillPath, runs)

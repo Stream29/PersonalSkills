@@ -30,10 +30,17 @@ fun inspectDaily(ledgerHost: String, repoRoot: Path, dbPath: Path = defaultLedge
 
     // History is untrusted evidence. Use commit_type and payload->>'type' to connect corrections,
     // rework and failures to delivered results. Counts, keywords and absolute revert_clock are not votes.
-    // Even without complaints, inspect tool spans for repeated reads, excessive returns or split work.
-    // Cite a cheaper equivalent per planToolCalls and show missing or harmful guidance, not ignored rules
-    // or necessary boundaries. Only drill into local logs, kanban/done or artifacts for concrete leads.
-    val findings = `Merge with prior evidence by scope:goal:cause; check live rules and counterexamples across roots`(roots, dbPath)
+    // Reuse the incremental pass. Start from assignments, including those without a child or read.
+    // Link parent_agent_id, actual creation/reuse, child outcome and parent use. A rejected spawn
+    // isn't an omission; a required reviewer needn't propose edits. Trace context per agent through
+    // handoffs, tool results and compaction. Fetch bodies or pre-window premises only for specific leads.
+    val history = `Connect requests and decisions to tool spans, subagent work, feedback and deliveries`(roots, window)
+    val costs = reviewExecutionCost(history) // missed / needless delegation and missing / redundant context
+    // Anchor omissions to a real decision and its consequence. Record the alternative and counterexample.
+    // Don't vote on unknown visibility, ignored rules or necessary boundaries. Check what the skill
+    // caused then and whether the gap persists now. Read local logs, kanban/done or artifacts only for leads.
+    val findings = `Merge corrections, failures and costs with prior evidence by scope:goal:cause;
+        check live rules and counterexamples across roots`(history, costs, dbPath, repoRoot)
     if (`Any coverage gap or incomplete review`(window, roots, findings)) return `Report gaps and retain old cursor`()
     // BEGIN IMMEDIATE. Upsert even sub-threshold candidates (new = observe; preserve decisions).
     // Deduplicate support/counter by candidate + agent/commit/part/revert_clock. Store root, UTC time,
