@@ -129,7 +129,8 @@ fun solve(issue: Task): Proposal {
     // Solve desired = f(observed) before changing the inputs. Try deletion before replacement.
     val rule = `Derive the simplest rule at the point of use, treating internal assertions as hypotheses`(goal, model, cases)
     // Identical observations needing different actions, a missing capability or a cost bound can force a wider change.
-    if (rule.fallsShort) `Use the counterexample to revise the model or adapt a peer's mechanism whose premises hold here`(rule, cases)
+    if (rule.fallsShort) `Use the counterexample to revise the model around the distinctions consumers need
+        and who owns each decision, or adapt a peer's mechanism whose premises hold here`(rule, cases)
 
     // Derive recovery from the retry's actual return value. No new write does not imply prior delivery.
     for (gap in rule.interruptibleHandoffs) {
@@ -161,8 +162,16 @@ private suspend fun planRevision(issue: Task): Proposal {
         if (!facts.sufficient) return `Return the gap and next step without an action`(proposal, facts)
         `Resolve the affected premises against the evidence`(proposal, facts)
     }
-    val draft = `Complete the design: edits, Task Script, dependencies and acceptance. For a real choice, first compare
-        feasible alternatives, shared design, recommendation and worst-case costs`(issue, proposal)
+    // Unverified: end-to-end planning with the default Neon and Astra pair under these changes.
+    val draft = `For a wrapper, encoding or synthetic ID added to fit an interface, compare direct use of the
+        original value even if the interface must change. Can the consumer still distinguish its roles after
+        forwarding or decoding? If a branch, overload or local patch duplicates a decision or admits impossible
+        combinations, try deriving the outputs from one fact at its owner.
+        Equivalence requires unchanged contracts and constraints, with the same actions, observations and effects
+        through recovery. Any public or frozen contract change is a real choice: show each option's affected
+        interfaces and compatibility costs side by side for explicit approval.
+        For a real choice, first compare feasible alternatives, shared design, recommendation and worst-case costs.
+        Complete the design: edits, Task Script, dependencies and acceptance`(issue, proposal)
     val subject = `Pin the exact proposed text, base revision, premises and evidence for review`(issue, draft)
     // Seats belong to this card's design review across revisions. Only conclusions depend on version and premises.
     val prior = `Recover seats and receipts from the original card, bound root and designer history by board, filename and objective`(issue)
@@ -175,7 +184,8 @@ private suspend fun planRevision(issue: Task): Proposal {
         } else {
             // Two independent read-only children. Neither designer, solver nor investigator counts. No peer hints.
             // Neon: challenge consumer outcomes, failures, cancellation, retry and missed delivery.
-            // Astra: remove a state or layer, split independent lifetimes or reuse a primitive. Which counterexample requires it?
+            // Astra: remove a state or layer, split independent lifetimes or reuse a primitive.
+            // What counterexample requires this representation, not just the behavior it implements?
             // Astra adjudicates against primary evidence. Correct only the proposed text; the original pair rechecks affected claims.
             crossCheck(subject, prior)
         }
