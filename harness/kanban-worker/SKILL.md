@@ -50,8 +50,13 @@ private suspend fun dispatchReadyWork(state: QueueState, policy: DispatchPolicy)
     // AND selected work. Split orthogonal edits into ephemeral worktrees; consolidate heavy
     // builds and serial verification in the primary checkout. Count cards and children together.
     // A waiting parent keeps its card lock but no execution slot or child resources.
+    // Shortlist by scope before loading implementation context. For legacy cards,
+    // infer missing boundaries from script and state. Unknown does not mean empty.
     val candidates = (frontier + claims) - state.running
-    val batch = `Select compatible work by priority`(candidates, state.running, state.resources, policy)
+    val batch = `Select compatible work by priority using effects and resources.
+        Check workload and delegation against task state and policy`(candidates, state.running, state.resources, policy)
+    // Give each child its own scope and required inputs. Recheck authorization
+    // and conflicts before expanding effects or resource use.
     if (batch.isEmpty()) return false
     // claimExecutableTask under stable flock; retain through runActiveTask. Delegate only through
     // the parent script to a user-chosen agent (no default). Children own locks and specify

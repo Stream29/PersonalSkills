@@ -238,6 +238,8 @@ private suspend fun planRevision(issue: Task, priorDraft: Proposal): Proposal {
         complete alternatives may carry prepared approval actions.
         Reuse the solver's cases in edits, Task Script, dependencies and acceptance. Account for affected
         paths by change, existing coverage or a concrete distinction`(issue, proposal)
+    `Derive task and subtask scopes from each proposed plan. Make context, effects, resources
+        and outcomes precise enough to dispatch without repeating the investigation`(draft)
     val subject = `Pin the exact proposed text, base revision, premises and evidence for review`(issue, draft)
     // Seats belong to this card's design review across revisions. Only conclusions depend on version and premises.
     val prior = `Recover seats and receipts by board, filename and objective from the card, designer and any existing handoff`(issue)

@@ -79,6 +79,7 @@ fun scanNextBehavior(repository: Path, board: Path, history: Path) {
             // Only a new cause, independent remainder or demonstrated failed fix can reach creation.
             val card = target ?: board.createExclusiveDiscussion(
                 focus.reserveOrReuseUniqueName(issue, "YYYY-MM-DD-title.md"),
+                scope = `Describe the affected behavior, evidence sources and expected outcome`(issue),
                 script = "`Discuss the problem in Task State`()",
                 state = `Give the planner evidence, not a proposed plan`(
                     issue.revision, issue.decisiveLines,

@@ -9,6 +9,7 @@ description: Use for multi-step work, kanban task tracking, phase transitions, s
 @file:Import("../agent-script/SKILL.md")
 
 // Reuse project task locations, or create /tmp/kanban-<topic> if absent.
+// Seed Discussion cards with known scope. Refine it as planning progresses.
 // Single card: approval to enqueue is not permission to execute.
 suspend fun planAndEnqueue(task: Task) {
     if (task.phase == Phase.Discussion) {
@@ -18,7 +19,7 @@ suspend fun planAndEnqueue(task: Task) {
     }
     if (task.phase != Phase.Planning) return
     while (!task.isFullyPlanned || task.hasBlockers) {
-        `Fill details, update script/subtasks with user intent, and record decisions`(task)
+        `Refine scope, script and subtasks with user intent; record decisions in Task State`(task)
     }
 
     // Unfinished execution dependencies gate Active, not admission to Executable.
@@ -49,7 +50,7 @@ fun runExecutableTask(task: Task) {
 
 /** Edit kanban/Draft.md (standalone `---` marks a prompt boundary) only when explicitly asked. */
 fun promoteDraftItem(draftFile: Path = Path("kanban/Draft.md"), item: DraftItem): Task {
-    val task = `Create Task document in`(Phase.Discussion, item.initialIntent)
+    val task = `Create Task document with the known scope in`(Phase.Discussion, item.initialIntent)
     `Remove only promoted item from`(draftFile, item)
     syncBoardChanges(task) // Include only this item's removal from Draft.
     return task
@@ -123,8 +124,9 @@ enum class Phase(val dir: String) {
 data class Task(
     val fileName: String, // YYYY-MM-DD-title.md
     var phase: Phase,
+    val scope: TaskScope,   // # Task Scope (see agent-script)
     val script: TaskScript, // # Task Script (fenced kotlin block written in AgentScript)
-    val state: TaskState,   // # Task State (context, resume state, collaboration docs, memory)
+    val state: TaskState,   // # Task State (decisions, grants, evidence and resume state)
     val parent: Task? = null,
     val subtasks: List<Task> = emptyList(),
     val dependencies: List<Task> = emptyList(),

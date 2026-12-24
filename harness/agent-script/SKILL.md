@@ -191,13 +191,30 @@ do {
 // Then remove `/*PC*/` and move the task to Done; lock release alone is not completion.
 ```
 
+## Task Scope
+
+```kotlin
+// Put `# Task Scope` before `# Task Script` on tasks and subtasks.
+// - Context: required sources, entry points and what to read only if needed.
+// - Effects: target objects, operations and expected writes, including files.
+// - Resources: shared or exclusive resources and when they are needed.
+// - Outcome: the observable result owed to the caller.
+// Keep it short. Include only relevant dimensions; estimate read and write sizes when useful.
+// Scope describes the work, not its authorization or execution history.
+```
+
 ## Task State
 
 ```kotlin
+// Record decisions, rationale and grants here. Update scope when a decision changes the work.
 // Local variables and runtime state live in a `# Task State` section of the same document,
 // parallel to `# Task Script`. Record each bound value under its variable name.
 // Write the value as soon as the call returns; read it back when resuming.
 
+// # Task Scope
+// - Context: pinned stack heads and reviewer feedback.
+// - Outcome: a revised plan for the pinned stack.
+//
 // # Task Script
 val pinned = `Pin main and the remote stack heads`()
 val feedback = askUser("Review docs/plan.md and leave FIXME notes")
