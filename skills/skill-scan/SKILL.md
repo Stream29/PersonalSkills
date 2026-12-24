@@ -1,6 +1,6 @@
 ---
 name: skill-scan
-description: Use for scheduled incremental workflow inspection that maintains an out-of-repo ledger and spawns at most one better-skill-workflow-driven Neon review session per day when hard evidence thresholds are met.
+description: Use for incremental workflow inspection with an out-of-repo ledger. Start at most one better-skill-workflow-driven Neon review per scan when evidence qualifies and no review is pending.
 ---
 
 # Skill Scan
@@ -14,10 +14,12 @@ description: Use for scheduled incremental workflow inspection that maintains an
 // The schedule supplies only the entry call. In inspectDaily never change the repo, commit or push.
 // Report window, ledger changes and dispatch receipt or reason for stopping here, without prompting.
 // Ledger stays outside git: `${XDG_STATE_HOME:-~/.local/state}/skill-scan/ledger.sqlite3`.
-// Unverified: end-to-end dynamic scan on cron, lost receipt recovery, long-term threshold drift.
+// Unverified: same-day dispatch across scheduled scans, lost receipt recovery, long-term threshold drift.
 fun inspectDaily(ledgerHost: String, repoRoot: Path, dbPath: Path = defaultLedgerPath()) {
     // Use SQLite directly on ledgerHost. Check sqlite_schema and unique indexes; stop on a missing
-    // or incompatible ledger. Bind values, enable foreign_keys, never hold locks over CLI calls or waits.
+    // or incompatible ledger. Require unique intent_id and at most one reserved/open/unknown row
+    // globally. local_day is for reporting, not a quota. Never migrate the ledger during a scan.
+    // Bind values, enable foreign_keys, never hold locks over CLI calls or waits.
     val window = `Freeze backend UTC cutoff T; read cursor.until_utc at id=1 (empty ledger: T minus 14 days)`(dbPath)
     // Compose read-only kodex agent sql --query for today's questions (--schema as needed).
     // Batch paging, joins and aggregation in one terminal, e.g. inline Python. Return evidence and gaps, not raw rows.
@@ -51,7 +53,10 @@ fun inspectDaily(ledgerHost: String, repoRoot: Path, dbPath: Path = defaultLedge
     // Reconcile reserved/open/unknown only if present. Check exact intent in session_catalog_view
     // and the original handoff/receipt. Bind a proven root; recover a proven final outcome as in reviewCandidate.
     // Idle, timeout, archive or no search hit proves neither a decision nor noncreation. Never resend.
-    if (`Any unresolved intent after reconciliation or any dispatch row today in Asia/Shanghai`(dbPath)) return
+    // One intent per committed window, independent of candidate and day. Reuse the exact stored UTC
+    // cutoff on recovery: even a closed or aborted reservation consumes this scan, not the next one.
+    val intentId = uuid5(NAMESPACE_URL, "urn:skill-scan:${window.untilUtc}")
+    if (`Any unresolved intent after reconciliation or this intent already recorded`(dbPath, intentId)) return
     // Rolling 14 days: support only, one vote per independent task, not per retry, child or event.
     // Skip ignored and active snoozes; after snooze/accept require evidence newer than decided_at.
     // skill_defect / rule_conflict: ≥1 root with a verified gap or rework.
@@ -61,10 +66,10 @@ fun inspectDaily(ledgerHost: String, repoRoot: Path, dbPath: Path = defaultLedge
 
     // No Astra fallback. Use the online agy profile ID for environment_name == ledgerHost.
     val agyId = `Resolve via kodex acp client list`(ledgerHost) ?: return
-    // BEGIN IMMEDIATE: recheck eligibility, no unresolved intent globally and unused Shanghai day.
-    // INSERT dispatch with fresh intent_id, candidate_key, local_day and phase=reserved. Commit before spawn;
-    // neither unique index may be bypassed, even for an aborted day. On any conflict stop.
-    val intent = `Reserve once in SQLite`(dbPath, pick) ?: return
+    // BEGIN IMMEDIATE: recheck cursor.until_utc = T, eligibility and no unresolved intent globally.
+    // INSERT dispatch with this intent_id, candidate_key, Shanghai local_day and phase=reserved.
+    // Commit before spawn. On conflict stop; never replace a row or generate another ID.
+    val intent = `Reserve once in SQLite`(dbPath, pick, window.untilUtc, intentId) ?: return
     // kodex session spawn --cwd <ledgerHost>:<repoRoot> --acp-client <agyId> --acp-config model=gemini-4-neon --acp-config thought_level=high
     // Put exact intent ID in --name and --message. Include candidate key, root/commit pointers,
     // counters and instruction to read this skill and call reviewCandidate(intentId, dbPath).
