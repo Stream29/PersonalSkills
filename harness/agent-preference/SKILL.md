@@ -9,7 +9,10 @@ description: Apply on task intake before deciding who executes, including planni
 // User choices override defaults. Resolve lazily for the target environment; never pin IDs.
 // Match Responses providers via `kodex provider list` or a confirmed current configuration.
 // A denied lookup is not evidence of absence. Report unresolved settings; never guess IDs.
-val astra = code4ai(model = "gpt-6.3-astra")
+// New Astra agents and sessions: pass --provider <id> --model <slug> explicitly, preserving requested effort.
+// Use the fallback only when the primary is confirmed unavailable (e.g. absent, unsupported model, quota exhausted or outage).
+// Reuse existing agents; reconcile uncertain launches instead of spawning a duplicate.
+val astra = responses("tokenflux", model = "gpt-6.3-astra", fallbackProvider = "code4ai")
 // DeepSeek Flash Max: DeepSeek (deepseek_responses), --provider <id> --model deepseek-flash --reasoning-effort max.
 val deepseek = responses("DeepSeek", model = "deepseek-flash", reasoningEffort = "max")
 // Online agy profile from `kodex acp client list`; repeat --acp-config for both keys.
