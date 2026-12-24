@@ -99,9 +99,12 @@ private fun Task.applyPlan(revision: Proposal) = withCurrentDraft {
 // technical approval or design dispatch on arrival. Keep existing bindings, including older in-flight reviews.
 suspend fun reviewIssue(issue: Task) {
     while (true) try {
+        // Filter by commit_type (IndexEvent.Steer for inputs; AssistantMessage.Final for cited receipts)
+        // or targeted kodex agent sql; never dump unfiltered commit groups or swallow query errors.
+        // Locate via metadata; read full text whenever comparing content, hashes or writing back.
         val events = `Batch checks for this root and card only: first delivery, owner, designer, ask and move
-            receipts. Read UserMessage and AskUserAnswered in order,
-            including user_note and recorded inputs whose actions have not finished`(issue)
+            receipts. Read ordered IndexEvent.Steer inputs (UserMessage, AskUserAnswered, user_note and
+            unconsumed recorded inputs) and exact cited receipts by agent, commit/part index, author and version`(issue)
         // Wait for the scheduler's short flock. In a Git checkout use .git/kanban-locks/<filename without .md>.lock
         // for exclusion only. Never write state into the lock, replace it or search other cards for a template.
         val current = issue.withFlock {
