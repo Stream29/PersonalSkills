@@ -42,13 +42,15 @@ private suspend fun prepareIssueReview(issue: Task) {
     syncBoardChanges(issue)
     if (!handoff) return
     // New roots only. A change of model or revision never replaces a bound session.
-    val work = `Prepare fixed user dialogue in the board workspace. First message: read kanban-planner
-        (reviewIssue, withCurrentDraft, archiveOwnReview) and its needed imports (kanban-workflow,
-        ask-user, agent-preference); do not load better-code-abstract in this root. Call reviewIssue
-        on this board, stable filename and saved revision. Include proposal, invariant, affected paths, evidence and current
-        route and enqueue grants with sources, scope and overrides. Forward them to planRevision.
-        Use its reviewed decision, not a second technical approval gate. Apply recorded decisions
-        and self-archive only on confirmed enqueue or explicit closure. Never implement`(issue, proposal)
+    val work = `Prepare one first message with two clearly addressed parts:
+        Front desk: run kanban-planner.reviewIssue on this board, stable filename and saved revision.
+        Load only reviewIssue, withCurrentDraft, archiveOwnReview and their needed imports. Claim the card,
+        then immediately dispatch Astra without investigating. Include the lock path, solver receipt,
+        route and enqueue grants with sources, scope and overrides. Apply reviewed actions only;
+        never implement. Self-archive only on confirmed enqueue or explicit closure.
+        For Astra only: supply a ready-to-forward read-only planRevision assignment with the same grants
+        and model overrides, saved proposal, invariant, affected paths, evidence and exact source receipts.
+        Put all technical instructions here, not in the front desk's steps`(issue, proposal)
     require(work.isFixedDialogue())
     val session = issue.withFlock {
         `Recheck revision and ownership. Recover the original root by workspace, card and receipts;
@@ -60,20 +62,21 @@ private suspend fun prepareIssueReview(issue: Task) {
     `Report the confirmed session link or unresolved handoff`(session, issue)
 }
 
-// DeepSeek Flash Max is the bound dispatcher, not a designer, reviewer or Worker.
-// Same entry on first delivery, reply, child completion and recovery. Only this root asks or writes the card.
-// Load only reviewIssue's imports here (not better-code-abstract); keep receipt, hash and version checks local.
+// DeepSeek Flash Max owns dialogue and mechanical actions only, including on replies, waits and recovery.
+// Never investigate code, neighboring cases or business data, even to prepare or verify a handoff.
+// Check identity, version, authority and receipts. All technical questions go to the same Astra designer.
 suspend fun reviewIssue(issue: Task) {
-    // The root can start before spawn returns. Wait for the queue's short lock, not another message.
-    issue.withFlock {
-        `Verify unique card and existing ownership by my root ID across revisions. For a new claim require the exact
-            handoff revision and unique matching receipt, then bind my root ID. Stop on conflict`(issue)
-    }
     while (true) try {
-        val events = `Recover child, ask and move receipts. Read UserMessage and AskUserAnswered in order,
+        val events = `Batch checks for this root and card only: first delivery, owner, child, ask and move
+            receipts. Read UserMessage and AskUserAnswered in order,
             including user_note and recorded inputs whose actions have not finished`(issue)
+        // Wait for the scheduler's short flock. In a Git checkout use .git/kanban-locks/<filename without .md>.lock
+        // for exclusion only. Never write state into the lock, replace it or search other cards for a template.
         val current = issue.withFlock {
-            `Reload the unique bound card. Preserve edits; associate each input once with its original question
+            `Locate the stable filename in the five phases. Require a unique card and my binding across revisions.
+                On first claim require the exact handoff version and unique matching first receipt; write my root ID,
+                handoff version and solver receipt on the original card and read it back. Stop on conflict.
+                Preserve edits; associate each input once with its original question
                 and revision. Later objections suspend approval; a superseded question cannot authorize a new draft.
                 Keep refusals and holds until explicitly superseded:
                 distinguish pausing the review from confirming a route but withholding enqueue.
@@ -89,9 +92,13 @@ suspend fun reviewIssue(issue: Task) {
             the reviewed version, premises and grant. Return null for revise, a different design, notes,
             later messages or ambiguity. Never reuse an answered question as the next question`(current)
         val revision = if (saved == null) {
-            `Resume the original Astra designer by card and receipt, or assign once via kodex agent spawn.
-                Send the snapshot, current grants and all outstanding feedback intact. Retain the child ID, submit only missing
-                work and await the actual result. Reconcile uncertain delivery; never spawn a replacement`(astra, current) {
+            `After unlocking, make dispatch the first substantive action. Recover the original Astra child
+                by parent, card and assignment receipt. Only if confirmed absent, use kodex agent spawn
+                with the resolved Astra runner and forward the prepared assignment intact. Send the current
+                snapshot, grants and outstanding feedback without reconstructing evidence or rewriting the brief.
+                Retain child ID and receipt; reuse matching work, submit only missing changes and await the result.
+                If unavailable or delivery is uncertain, reconcile or report the gap; never substitute local work
+                or a replacement designer`(astra, current) {
                     planRevision(current)
                 }
         } else null
@@ -191,7 +198,8 @@ private fun <T> Task.withCurrentDraft(action: () -> T): T = withFlock {
 }
 
 // Astra designer only. Work on the supplied snapshot, never edit the board, ask the user or execute the plan.
-// Reuse the queue's solve result. The investigator and the two independent review seats are distinct.
+// Reuse the queue's solve result and cited evidence. The designer checks technical drift and fills gaps,
+// not the front desk. The investigator and the two independent review seats are distinct.
 // Designer and review seats load ~/.agents/skills/better-code-abstract/SKILL.md when modeling or auditing representation.
 private suspend fun planRevision(issue: Task): Proposal {
     val proposal = `Use the latest draft and all outstanding messages, notes, choices and edits. Reuse valid
