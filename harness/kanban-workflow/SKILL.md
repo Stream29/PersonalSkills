@@ -41,7 +41,9 @@ fun runExecutableTask(task: Task) {
 }
 
 // For a queue, load only the assigned role beside this skill or under ~/.agents/skills/:
-// - kanban-planner: advanceDiscussions(board, watch) delegates solve(issue); the bound review root stops at enqueue and archives itself.
+// - kanban-planner: advanceDiscussions(board, watch) finishes design and review before any dialogue.
+//   The authorized Planner moves unbound cards; only a missing user decision transfers control to a dialogue root.
+//   Both stop at enqueue. Only the bound dialogue archives itself.
 // - kanban-worker: consumeExecutableQueue(board, watch) executes only authorized work.
 // Both default to watch = false. Watching for arrivals does not widen the assignment.
 
