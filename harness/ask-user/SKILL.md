@@ -14,6 +14,10 @@ fun askUser(questions: List<Question>): UserAnswer {
 
     val tool = `Find available structured question tool (e.g. kodex ask create, ask_question, request_user_input, ask_user)`()
     return if (tool != null) {
+        // In Kodex CLI, `--wait` ties an unanswered ask to the CLI stream (disconnect attempts withdrawal)
+        // and fits only short direct replies. For decisions that must survive disconnects or turns, create
+        // without `--wait` to retain ask_id and resolved_event_id; on unknown outcomes check `kodex ask get <ASK-ID>`
+        // or `kodex ask list --agent <id>` and stop rather than duplicating an ask whose state stays unknown.
         // Rely on the tool's built-in Other branch for free-form input without duplicating it;
         // add an explicit free-form option only when the tool has no built-in Other branch.
         tool.invoke(questions)

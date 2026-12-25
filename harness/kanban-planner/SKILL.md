@@ -45,7 +45,8 @@ private suspend fun planIssue(issue: Task) {
     val work = `Prepare fixed user dialogue in the board workspace: run reviewIssue on this stable filename
         and saved version. Include the complete settled plan, evidence and receipts, exact question,
         recommendation, consequences, prepared actions, grants and overrides with sources, lock path
-        and original designer contact. Present it on arrival; do not commission another design or review.
+        and original designer contact. Present it on arrival with a durable ask (never prescribe --wait);
+        do not commission another design or review.
         Stop at enqueue; self-archive only after confirmed enqueue or explicit final closure`(delivery, step)
     require(work.isFixedDialogue())
     val session = delivery.originalRoot ?: spawnSession(targetEnv = issue.environment, work = work)
@@ -152,12 +153,15 @@ suspend fun reviewIssue(issue: Task) {
         syncBoardChanges(issue)
         if (step.blocked || !step.complete || step.questions.isEmpty()) return
         issue.withCurrentDraft { `Require this version still lacks the named decision or authority before presenting`(issue, step) }
-        // Use the full ask ID or kodex ask list --agent <own root>. A lost receipt is not proof of absence.
+        // Create durably (no `--wait` in Kodex CLI) so the ask and ask_id survive disconnects.
+        // On a lost receipt or CLI disconnect, check `kodex ask get <ASK-ID>`, `kodex ask list --agent <own root>` and Steer answers first.
         val ask = `Recover by purpose, revision and ask ID. Reuse a pending route question if its choices
-            and consequences are unchanged; never transfer approval to a changed plan. If replacing an
-            obsolete ask, withdraw it where supported or identify its ID as obsolete in the replacement.
-            Never answer for the user. Only for a missing decision, show Astra's recommendation, ask once
-            and retain the ID and revision`(step) {
+            and consequences are unchanged; stop if an ask outcome stays unknown. Re-ask once durably for the
+            same settled version only when an identified ask is confirmed withdrawn (ASK_UNAVAILABLE and absent
+            from ask list with no Steer answer; never on lookup failure), noting its ID; never transfer approval
+            to a changed plan. If replacing an obsolete ask, withdraw it where supported or identify its ID as
+            obsolete in the replacement. Never answer for the user. Only for a missing decision, show Astra's
+            recommendation, ask once and retain the ID and revision`(step) {
             askUser(step.questions)
         }
         if (!ask.answered) return // Resume on reply; no second wait or duplicate question.
