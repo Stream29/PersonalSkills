@@ -6,11 +6,16 @@ description: "Android ADB/scrcpy automation: virtual displays, UI navigation, te
 # ADB
 
 ```kotlin
+// actual: SKILL.md
+expect fun acquireDisplay(pkg: String? = null, size: String = "720x1280/240"): Display
+expect fun navigateUi(d: Display, goal: UiGoal)
+expect fun enterText(d: Display, goal: TextGoal)
+
 // Pin one display (`0`, or `-d <id>` + SurfaceFlinger `sfId` for `screencap -d`); yield if user takes over.
 // No IME switch, clipboard read/write, or helper install without explicit authorization.
 
 // Wrap the task in `acquireDisplay(...).use` to clean owned virtual displays & temps on every exit (roll back on failure).
-fun acquireDisplay(pkg: String? = null, size: String = "720x1280/240"): Display {
+actual fun acquireDisplay(pkg: String?, size: String): Display {
     // Cache `adb`, `-s <serial>`, and lazy `scrcpy`/`scrcpy-server` (`$PATH`, `~/Android/Sdk/platform-tools`, `~/.local/share/scrcpy-*`).
     // One shell call: diff `Display Id=` & `SurfaceFlinger --display-id` around `scrcpy --no-window --no-audio
     // --no-clipboard-autosync --record=/dev/null --record-format=mkv --new-display=$size [--start-app=$pkg]`; bounded poll, stop if ambiguous.
@@ -21,21 +26,21 @@ fun acquireDisplay(pkg: String? = null, size: String = "720x1280/240"): Display 
     return d
 }
 
-fun navigateUi(d: Display, goal: UiGoal) {
+actual fun navigateUi(d: Display, goal: UiGoal) {
     // `uiautomator dump` first (works on focused virtual displays; verify root bounds/pkg match `d`); fall back to
     // `screencap -d <sfId>` on `could not get idle state`, mismatch, or Canvas/WebView.
     // Never pipe `dumpsys` to `| head`/`grep -m1`/`grep -q` under `pipefail` (`Broken pipe`); filter via `awk`/host.
     var s = d.`observe UI`()
     for (step in 1..goal.maxSteps) {
         if (goal.isSatisfiedBy(s)) return
-        // Batch deterministic authorized UI actions only (text via `enterText`, never submit/send/buy); re-observe on transitions/dialogs.
+        // Batch deterministic UI actions only (text via `enterText`, never submit/send/buy); re-observe on transitions/dialogs.
         val next = d.`run UI batch & observe`(s, goal)
         if (`Stalled 2 rounds`(s, next)) return
         s = next
     }
 }
 
-fun enterText(d: Display, goal: TextGoal) {
+actual fun enterText(d: Display, goal: TextGoal) {
     // Clean only this call's temps (`scrcpy-server`/`adb forward`/`/data/local/tmp/`/dumps); restore backed-up clipboard only if unchanged (else report).
     withTempInputScope {
         // Non-ASCII read-only search (not exact-text): try known read-only Intent/filter first (no speculative enum); return only if verified.

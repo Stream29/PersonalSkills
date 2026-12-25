@@ -18,10 +18,17 @@ enum class ContextComponent(val skill: String, vararg val paths: String) {
     Resources("shared-context-workflow", "resources/"),
 }
 
-fun InitContextTemplate(
+// actual: SKILL.md
+expect fun InitContextTemplate(
     codeRepo: GitRepo,
     selected: Set<ContextComponent>,
     useBuildWrapper: Boolean = false,
+): GitRepo
+
+actual fun InitContextTemplate(
+    codeRepo: GitRepo,
+    selected: Set<ContextComponent>,
+    useBuildWrapper: Boolean,
 ): GitRepo {
     // Use codeRepo directly by default; create a wrapper only with explicit user confirmation
     // when code must remain an independent Git repository or context cannot be managed inside it.

@@ -11,14 +11,36 @@ description: Use to author, plan, and execute structured agent tasks and workflo
 // The same `@file:Import` syntax carries two different meanings:
 // - Subtask document: this task depends on that task instance. Calling its function
 //   runs it as a blocking call; the subtask records its own state and output.
-// - Skill: a reference to stateless definitions. Run them through a subtask, or inline them.
-// In project tasks, import shared skills from ~/.agents/skills/<name>/SKILL.md (expand ~ in the
-// executing environment). Use relative paths for project-specific skills and other task documents.
+// - Skill or its internal guide: stateless definitions. Run them through a subtask, or inline them.
+// For shared skills use ~/.agents/skills/<name>/SKILL.md, or import the known guide directly
+// (e.g. ~/.agents/skills/development-tools/gradle.md). Expand ~ on the executing host.
+// Keep sibling guides relative. Use relative paths for project-specific skills and other task documents.
 // Update import paths when tasks move.
 // Before executing an imported function, read only the documents needed by that entry point (and transitive imports it actually calls), not unrelated file-level imports.
 @file:Import("../executable/2026-11-05-restack-app-tracing.md") // subtask
 @file:Import("~/.agents/skills/checklist-workflow/SKILL.md")  // shared skill
 @file:Import("../../.agents/skills/review-infra/SKILL.md")     // project skill
+```
+
+## Skill exports
+
+```kotlin
+// Every public top-level Skill operation has one bodyless `expect fun` and one `actual fun` body.
+// For a suspending call use `expect suspend fun` and `actual suspend fun`.
+// List signatures in SKILL.md, or import a declaration index (operations.md) for a model-only entry.
+// Each `// actual: <file>` applies to the following declarations until the next group. Resolve paths
+// relative to the declaring file. Use `// actual: SKILL.md` for bodies in the entry itself.
+// This is AgentScript notation, not a Kotlin build. A declaration neither loads a guide nor runs it.
+// Example from apps-and-services, not an export of AgentScript:
+//   SKILL.md, under `// actual: telegram-browser.md`: expect fun readTelegramChat(target: ChatTarget)
+//   telegram-browser.md: actual fun readTelegramChat(target: ChatTarget) { ... }
+
+// Match the full signature, including receiver, suspend, vararg and return type. Defaults live only
+// on expect. For omitted arguments, use the owning skill's declarations, not the caller's index.
+// Read just the selected bodies and their guards, imports and cleanup. Stop on missing required inputs,
+// missing or ambiguous implementations, or mismatched signatures.
+// Helpers are private (one file) or internal (sibling guides). Examples, task scripts, data members
+// and prose-only references are not Skill exports. Do not invent functions to wrap them.
 ```
 
 ## Subtask
@@ -57,21 +79,11 @@ fun ReviewPr44505(pr: String): ReviewReport {
     return ReviewInfra(target) // read-only review and report; skip public submission steps
 }
 
-// 2. Inlined: copy the skill's function declaration together with its body into the task,
-//    then call it. Adapt the copy to this task without dropping steps or guards.
+// 2. Inlined: bind omitted defaults from expect and inline the actual body as task code.
+//    Keep the same steps and guards. A task copy is not another Skill export.
 
-// Inlined from ~/.agents/skills/document-review-workflow/SKILL.md
-fun DocumentReviewWorkflow(document: Document, reviewFocus: String): MarkdownFile {
-    var file = `Put document in editable Markdown file`(document)
-    do {
-        askUser("Review ${file.path} (focus: $reviewFocus) and leave FIXME notes")
-        file = `Reread document preserving user edits`(file)
-        `Resolve every FIXME marker`(file)
-    } while (file.`has remaining review points or FIXME markers`())
-    return file
-}
-
-val reviewed = DocumentReviewWorkflow(design, reviewFocus = "API boundaries")
+// Inlined from ~/.agents/skills/kanban-workflow/execution.md (readiness, not authorization).
+val ready = task.phase == Phase.Executable && task.dependencies.all { it.phase == Phase.Done }
 ```
 
 ## Subagent Delegation
@@ -96,8 +108,9 @@ coroutineScope {
 // Authorizations and decisions are results of these calls; bind them as values.
 // `askUser` calls the ask-user tool.
 val draft = `Draft the APPROVE text`()
-val authorization = askUser("Submit APPROVE with this text?\n$draft", listOf("Approve", "Edit", "Cancel"))
-if (authorization == "Approve") {
+val question = Question("Submit APPROVE with this text?\n$draft", options = listOf("Approve", "Edit", "Cancel"))
+val authorization = askUser(listOf(question))
+if (authorization.choice == "Approve") {
     `Submit APPROVE against the reviewed head and read it back`(draft)
 }
 ```
@@ -123,7 +136,8 @@ try {
     `Merge the verified lower layer and resolve conflicts`(layer)
     `Run related regressions and static checks`(layer)
 } catch (e: Exception) {
-    val decision = askUser("Unexpected failure: ${e.message}. Completed and remaining scope attached. How to proceed?")
+    val question = Question("Unexpected failure: ${e.message}. Completed and remaining scope attached. How to proceed?")
+    val decision = askUser(listOf(question))
     `Replan the remaining script from the decision`(decision)
 }
 
@@ -217,7 +231,7 @@ do {
 //
 // # Task Script
 val pinned = `Pin main and the remote stack heads`()
-val feedback = askUser("Review docs/plan.md and leave FIXME notes")
+val feedback = askUser(listOf(Question("Review docs/plan.md and leave FIXME notes")))
 /*PC*/`Revise the plan from feedback`(pinned, feedback)
 
 // # Task State

@@ -6,6 +6,12 @@ description: Apply on task intake before deciding who executes, including planni
 # Agent Preference
 
 ```kotlin
+// actual: SKILL.md
+expect fun Work.isFixedDialogue(): Boolean
+expect fun handle(work: Work)
+expect fun crossCheck(subject: Subject, prior: Review? = null): Review
+expect fun spawnSession(targetEnv: Environment = CurrentEnvironment, work: Work? = null): Session
+
 // User choices override defaults. Resolve lazily for the target environment; never pin IDs.
 // Match Responses providers via `kodex provider list` or a confirmed current configuration.
 // A denied lookup is not evidence of absence. Report unresolved settings; never guess IDs.
@@ -32,16 +38,16 @@ val helium = acp("agy", "model=gemini-helium", "thought_level=xhigh")
 // E[loss avoided + time saved] > E[extra inference + coordination + delay + false positives].
 // Judge qualitatively; never invent scores or waive requested work.
 // Classify the assigned role, not whether this particular turn needs a question.
-fun Work.isFixedDialogue() =
+actual fun Work.isFixedDialogue(): Boolean =
     `Own user dialogue in a fixed workflow: present verified material, ask prepared questions and relay replies.
         May dispatch owners and apply exact receipts, even when an existing grant skips the question.
         Every substantive decision and revision belongs to someone else`(this)
 
-fun handle(work: Work) {
+actual fun handle(work: Work) {
     // Choose the dialogue runner at root creation. A child can only ask its parent.
     if (work.isFixedDialogue()) return `Run the fixed workflow in this root; do not spawn a dialogue relay`(work)
     if (currentAgent.matches(deepseek)) {
-        // Before all local shortcuts, including trivial execution and review. Never infer approval.
+        // Before all local shortcuts, including trivial execution and review.
         return `Resume the owner or delegate via Kodex: Astra for design, trade-offs and revisions;
             Neon for investigation and verification. The owner handles execution and any required
             independent crossCheck. Await a user-ready answer or question`(work, astra, neon)
@@ -94,7 +100,7 @@ fun handle(work: Work) {
     if (needsReview) crossCheck(result)
 }
 
-fun crossCheck(subject: Subject, prior: Review? = null): Review {
+actual fun crossCheck(subject: Subject, prior: Review?): Review {
     // One owner per objective. Tell both participants to investigate directly, not re-delegate.
     // Never count the coordinator or author, even if the model matches. No forks.
     // Audit both defects/gaps and optimality/ablation: challenge redundant layers and defensive bloat instead of only stacking patches.
@@ -141,7 +147,7 @@ fun crossCheck(subject: Subject, prior: Review? = null): Review {
 }
 
 /** Only on explicit request for an independent session. Explicit runner requirements take precedence. */
-fun spawnSession(targetEnv: Environment = CurrentEnvironment, work: Work? = null): Session {
+actual fun spawnSession(targetEnv: Environment, work: Work?): Session {
     val agyClientId = `Find online agy ACP profile ID for`(targetEnv, sh("kodex acp client list"))
     if (agyClientId != null && `agy Neon is available (not confirmed quota-exhausted or out)`(agyClientId)) {
         return `Run kodex session spawn once with the workspace in --cwd, the ACP flags and any first --message;

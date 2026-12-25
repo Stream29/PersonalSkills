@@ -6,8 +6,14 @@ description: Use when a document requires review by the user.
 # Document Review Workflow
 
 ```kotlin
+// actual: SKILL.md
+expect suspend fun DocumentReviewWorkflow(
+    document: Document,
+    reviewFocus: String,
+): MarkdownFile
+
 /** Apply only when confirmed by the user. */
-fun DocumentReviewWorkflow(
+actual suspend fun DocumentReviewWorkflow(
     document: Document,
     reviewFocus: String,
 ): MarkdownFile {

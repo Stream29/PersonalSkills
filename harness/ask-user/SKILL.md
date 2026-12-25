@@ -6,8 +6,13 @@ description: Use when asking questions or suggesting next steps.
 # Ask User
 
 ```kotlin
+// actual: SKILL.md
+expect suspend fun askUser(questions: List<Question>): UserAnswer
+
 /** Use for both clarifying questions and offering choices for suggested next steps. */
-fun askUser(questions: List<Question>): UserAnswer {
+actual suspend fun askUser(questions: List<Question>): UserAnswer {
+    // A pending receipt suspends this call. Resume with the answer to that same question, never a
+    // duplicate ask. For a single choice, answer.choice is the explicit selection, not a free-form note.
     // Emit the full background, context, and any referenced proposals to the user BEFORE invoking a question tool
     // (never defer the explanation until after `kodex ask create` returns, as an immediate user reply steers the turn).
     `Ensure the background, context, and any referenced proposals are already visible to the user before asking`()

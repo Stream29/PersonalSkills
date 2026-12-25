@@ -8,8 +8,20 @@ description: Use when creating, editing, or reviewing any natural language text,
 Compose the relevant functions below based on the target audience and task scenario.
 
 ```kotlin
+// actual: SKILL.md
+expect fun refineForHuman(text: NaturalLanguageText, reader: HumanReader): NaturalLanguageText
+expect fun refineForAi(text: NaturalLanguageText, agent: TargetAgent): NaturalLanguageText
+expect fun reviewLinearAttention(text: NaturalLanguageText, scope: Scope = text.fullScope)
+expect fun ablateText(text: NaturalLanguageText, scope: Scope = text.fullScope)
+expect fun reviewChanges(text: NaturalLanguageText, sources: Sources, confirmedIntent: Intent, scope: Scope = text.fullScope)
+expect fun reviewWholeText(text: NaturalLanguageText, scope: Scope = text.fullScope)
+expect fun convergeTextReview(
+    text: NaturalLanguageText,
+    reviewPass: (NaturalLanguageText) -> Unit,
+): NaturalLanguageText
+
 /** For text read by humans (replies, PR comments, explanations, docs). */
-fun refineForHuman(text: NaturalLanguageText, reader: HumanReader): NaturalLanguageText {
+actual fun refineForHuman(text: NaturalLanguageText, reader: HumanReader): NaturalLanguageText {
     val knownContext = `Identify what reader already knows or sees in their immediate context`(reader, text)
     val concerns = `Sort out reader's actual focus, questions, and decision points`(reader, text)
 
@@ -21,14 +33,14 @@ fun refineForHuman(text: NaturalLanguageText, reader: HumanReader): NaturalLangu
 }
 
 /** For text read by AI agents (skills, AGENTS.md rules, prompts, task scripts). */
-fun refineForAi(text: NaturalLanguageText, agent: TargetAgent): NaturalLanguageText {
+actual fun refineForAi(text: NaturalLanguageText, agent: TargetAgent): NaturalLanguageText {
     val trajectory = `Consider agent's actual execution trajectory, tool habits, and failure modes`(agent, text)
     text.`verify and adjust text so agent can work effectively from it without guessing or skipping steps`(trajectory)
     return text
 }
 
 /** Dedicated pass for human linear attention; keep author voice intact. */
-fun reviewLinearAttention(text: NaturalLanguageText, scope: Scope = text.fullScope) {
+actual fun reviewLinearAttention(text: NaturalLanguageText, scope: Scope) {
     for (passage in text.`prose, lists, diagram labels, and table cells in`(scope)) {
         // - split stacked or nested clauses only when they force backtracking (keep natural Chinese order)
         // - replace opaque coined shorthand (e.g. "直拼", "防脑裂", "连即推") with plain words, keeping real identifiers and clear colloquialisms
@@ -39,7 +51,7 @@ fun reviewLinearAttention(text: NaturalLanguageText, scope: Scope = text.fullSco
 }
 
 /** Remove bloat while keeping useful info, rationale, voice, and linear readability. */
-fun ablateText(text: NaturalLanguageText, scope: Scope = text.fullScope) {
+actual fun ablateText(text: NaturalLanguageText, scope: Scope) {
     for (passage in text.passagesIn(scope)) {
         val shortened = `Try removing or shortening without adding non-actionable negative statements`(passage)
         // Prefer linear clarity and authentic tone over byte count; preserve review/placeholder markers (e.g. FIXME:).
@@ -50,7 +62,7 @@ fun ablateText(text: NaturalLanguageText, scope: Scope = text.fullScope) {
 }
 
 /** Verify factual accuracy and intent alignment of edits against sources. */
-fun reviewChanges(text: NaturalLanguageText, sources: Sources, confirmedIntent: Intent, scope: Scope = text.fullScope) {
+actual fun reviewChanges(text: NaturalLanguageText, sources: Sources, confirmedIntent: Intent, scope: Scope) {
     for (change in text.`additions, deletions, and wording changes in`(scope)) {
         if (change.hasFactualUncertainty) `Investigate against sources`(change, sources)
         if (change.hasUnclearIntent) `Ask user to clarify intent`(change)
@@ -60,14 +72,14 @@ fun reviewChanges(text: NaturalLanguageText, sources: Sources, confirmedIntent: 
 }
 
 /** Check global structure, terminology, and coherence across the whole document. */
-fun reviewWholeText(text: NaturalLanguageText, scope: Scope = text.fullScope) {
+actual fun reviewWholeText(text: NaturalLanguageText, scope: Scope) {
     `Read the whole text`(text)
     text.`check section responsibilities, ordering, terminology, and consistency`()
     text.`merge redundant material, move misplaced content, and remove superseded statements in`(scope)
 }
 
 /** Run a multi-pass review until convergence, delegating to an isolated subagent when available. */
-fun convergeTextReview(
+actual fun convergeTextReview(
     text: NaturalLanguageText,
     reviewPass: (NaturalLanguageText) -> Unit,
 ): NaturalLanguageText = withSubagentIfPossible(prefer = "agy") {
