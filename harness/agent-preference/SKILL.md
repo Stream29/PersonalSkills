@@ -12,7 +12,7 @@ description: Apply on task intake before deciding who executes, including planni
 // New Astra agents and sessions: pass --provider <id> --model <slug> explicitly, preserving requested effort.
 // Use the fallback only when the primary is confirmed unavailable (e.g. absent, unsupported model, quota exhausted or outage).
 // Reuse existing agents; reconcile uncertain launches instead of spawning a duplicate.
-val astra = responses("tokenflux", model = "gpt-6.3-astra", fallbackProvider = "code4ai")
+val astra = responses("tokenflux-codex", model = "gpt-6.3-astra", fallbackProvider = "code4ai")
 // DeepSeek Flash Max: DeepSeek (deepseek_responses), --provider <id> --model deepseek-flash --reasoning-effort max.
 val deepseek = responses("DeepSeek", model = "deepseek-flash", reasoningEffort = "max")
 // Online agy profile from `kodex acp client list`; repeat --acp-config for both keys.
@@ -20,8 +20,8 @@ val neon = acp("agy", "model=gemini-4-neon", "thought_level=xhigh")
 val helium = acp("agy", "model=gemini-helium", "thought_level=xhigh")
 
 // Guiding principle:
-// - DeepSeek Flash Max is exceptionally fast. Prefer it ONLY for fixed user dialogue.
-//   Use Neon when the interactive role itself must also do substantive work.
+// - Prefer Neon (agy) for user interaction, including fixed user dialogue.
+//   Use DeepSeek Flash Max ONLY as Neon's fallback for fixed user dialogue when agy/Neon is confirmed unavailable.
 // - Prefer Helium (fast and cheap) for pure execution as an AgentScript interpreter:
 //   the plan fixes the steps, branches and completion checks. No design or review remains.
 // - Prefer Neon for other high-volume, closed-boundary, well-specified work
@@ -142,20 +142,23 @@ fun crossCheck(subject: Subject, prior: Review? = null): Review {
 
 /** Only on explicit request for an independent session. Explicit runner requirements take precedence. */
 fun spawnSession(targetEnv: Environment = CurrentEnvironment, work: Work? = null): Session {
+    val agyClientId = `Find online agy ACP profile ID for`(targetEnv, sh("kodex acp client list"))
+    if (agyClientId != null && `agy Neon is available (not confirmed quota-exhausted or out)`(agyClientId)) {
+        return `Run kodex session spawn once with the workspace in --cwd, the ACP flags and any first --message;
+            retain both creation and submission receipts`(
+            targetEnv,
+            acpClient = agyClientId,
+            acpConfig = listOf("model=gemini-4-neon", "thought_level=high"),
+            work = work,
+        )
+    }
     if (work?.isFixedDialogue() == true) {
-        // Missing or ambiguous DeepSeek provider: report the gap, never inherit or fall through to ACP.
+        // Fallback for fixed dialogue only when agy/Neon is confirmed unavailable.
+        // Missing or ambiguous DeepSeek provider: report the gap, never guess IDs or silently inherit.
         return `Run kodex session spawn once with the resolved Responses flags, the workspace in --cwd
             and the complete first --message. Retain both creation and submission receipts`(targetEnv, deepseek, work)
     }
-    val agyClientId = `Find online agy ACP profile ID for`(targetEnv, sh("kodex acp client list"))
-    return if (agyClientId != null) {
-        `Run kodex session spawn`(
-            acpClient = agyClientId,
-            acpConfig = listOf("model=gemini-4-neon", "thought_level=high"),
-        )
-    } else {
-        // unverified: no past run for environments without an agy profile
-        `Run kodex session spawn`(targetEnv, astra)
-    }
+    // unverified: no past run for environments without an agy profile
+    return `Run kodex session spawn`(targetEnv, astra)
 }
 ```

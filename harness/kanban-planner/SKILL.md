@@ -98,8 +98,9 @@ private fun Task.applyPlan(revision: Proposal) = withCurrentDraft {
         Save the current question and actions against the resulting version`(this, step)
 }
 
-// DeepSeek Flash Max: present settled options, relay feedback and apply receipts. No investigation,
-// technical approval or design dispatch on arrival. Keep existing bindings, including older in-flight reviews.
+// Fixed dialogue root (Neon primary; DeepSeek Flash Max fallback): present settled options, relay feedback
+// and apply receipts. No investigation, technical approval or design dispatch on arrival.
+// Keep existing bindings, including older in-flight reviews.
 suspend fun reviewIssue(issue: Task) {
     while (true) try {
         // Filter by commit_type (IndexEvent.Steer for inputs; AssistantMessage.Final for cited receipts)
