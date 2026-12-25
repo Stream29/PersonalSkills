@@ -28,6 +28,13 @@ enum class CodeAbstractKeyword {
 fun understandCodeModel(code: Codebase): MathematicalModel {
     // Do not read code purely as line-by-line business prose.
     val model = code.`recover (S, T, P): sets, owners, cardinality, state machine, invariants, dataflow/pub-sub, and boundaries`()
+    // Follow callbacks: which locks, connections or worker slots stay occupied during each external wait?
+    // Distinguish enriching a read from authorizing a write. Moving a guard outside a lock changes what can happen before the write.
+    for (effect in model.`effects coordinated across components`()) {
+        effect.`locate the promised transfer of authority and the destination check; interleave revocation, stale-owner-first writes, and successor settlement without writing`()
+        effect.`trace what queued and active work still needs to settle; compare renewal, expiry, and trimming of every prerequisite`()
+    }
+    // Per deployment, trace producers to actual consumers, shared pools, producer/consumer config parity, and deadlines—including cleanup still running after drain returns.
     // Surface legacy leaks, misplaced state, ID/name leakage, hidden assembler I/O, defensive splits, and non-transparent PR shifts.
     model.`diagnose model leaks, structural shifts, complexity sources, and sibling-domain parity`(code)
     return model
@@ -51,7 +58,8 @@ fun designAndImplement(intent: Requirement, codebase: Codebase): CodeChange {
         // Expose only config knobs justified by scope (do not mirror raw driver internals) and attach them to the owning layer directly (no fictional sub-sections).
         .`close S`()
         // T: reduce protocols to transport semantics (RPC, reverse RPC, subscription, stream offset) and explicit state-machine ops; prefer the underlying driver's native lifecycle primitives over custom reconnect loops.
-        // Keep coupled mutations (multi-key writes, state + TTL/metadata) atomic in one server op on one server clock with uniform units across sibling ops; isolate auxiliary failures and keep shutdown consistent with crash recovery.
+        // Within one store, keep coupled mutations (multi-key writes, state + TTL/metadata) atomic in one server op on its clock with uniform units across sibling ops.
+        // Across stores, show what prevents a stale effect at commit; isolate auxiliary failures and keep shutdown consistent with crash recovery.
         // Detach shared background, connection, and logger lifecycles from transient caller contexts; bind shutdown via structured cancellation hooks rather than per-call watcher goroutines.
         // Use bounded jittered backoff on contention retries; keep outer subscription/recovery loops running across non-terminal interruptions (exit only on caller cancel, resource close, or invalid input).
         .`close T`()
@@ -84,6 +92,7 @@ fun convergeAndVerify(change: CodeChange, scope: Scope, codebase: Codebase) {
 
     // 2. Real-artifact assertions & clean test harnesses:
     //    Assert real options, wire payloads, or server-side outcomes passed to dependencies—never tautological test helpers that merely restate internal branches.
+    //    Test cross-store interleavings (pause check-to-write, let each side write first, and settle without writing), compare receipts against durable effects even on error, and exercise earliest expiry/trimming boundaries.
     //    Consolidate repeated fake servers into one shared harness with teardown guards and WaitGroup draining;
     //    use native virtual time (e.g. testing/synctest) for pure in-memory time tests while keeping real sockets and containers outside.
     change.`verify invariants against real artifacts with leak-free, non-tautological tests`(codebase)
