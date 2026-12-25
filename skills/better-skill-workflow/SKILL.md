@@ -31,6 +31,12 @@ fun reviewExecutionCost(history: History): List<Finding> {
 // Logical steps are not model turns. Optimize total cost to a correct result, not call count.
 fun planToolCalls(model: Workflow, history: History) {
     val costs = reviewExecutionCost(history)
+    // A separate role or session need not be a separate skill.
+    `Record how callers reach each entry, including handoffs, schedules and recovery. Reuse an
+        existing skill when it covers the intent. Add a SKILL.md only for independent discovery
+        from natural language. For a step the caller already selects, point it to a function or
+        plain .md under its owner. Load only the documents that function needs. Share the same
+        operation across routes without changing who selects the target`(model, history)
     `Specify only non-obvious delegation boundaries, required inputs and what each handoff must return`(model, costs)
     // For investigation, teach data relationships, evidence and pitfalls. Let the agent compose
     // queries for the case. Bundle code only if actual runs show a stable operation whose
@@ -63,12 +69,13 @@ fun authorSkill(userIntent: String): Path {
         ),
     )
     planToolCalls(model, history)
-    val location = `Infer where the skill belongs: project .agents/skills, the global skill repository, or local-only`(userIntent, existing)
+    val location = `Choose project, shared or local ownership and the entry paths. Keep internal steps
+        with the owning workflow, including existing project documents`(model, userIntent, existing)
     // Explain the background in the message before asking.
     val confirmed = askUser("Model and location for the skill:\n$model\n$location\nIs this right?")
 
-    val skillPath = `Write the skill`(
-        confirmed,
+    val skillPath = `Write the confirmed entry and any internal documents`(
+        model, location, confirmed,
         rules = listOf(
             "body is AgentScript; comments inside code instead of prose outside",
             "one function per case; no wrapper named after the skill; no types, parameters, or helpers the steps do not need",
@@ -85,20 +92,24 @@ fun authorSkill(userIntent: String): Path {
 fun reviewSkill(skillPath: Path, cases: List<Case>) {
     do {
         val runs = cases.map { case ->
-            // Fresh agent context that loads only this skill. Run the safe parts for real so the
-            // output itself can be compared; stub only irreversible side effects and record what
-            // the run would have done. Desk-check with the historical tool results only when even
-            // the safe parts cannot run.
-            val run = `Have a subagent run the case with the skill`(skillPath, case)
+            // Start from the real caller in fresh context. Preloading the target hides routing failures.
+            // Run safe parts for real; stub and record irreversible effects. Use historical results
+            // for a desk check only when even the safe parts cannot run.
+            val run = `Have a subagent replay the original request with the available skill descriptions
+                and no hint about the target, or follow the caller's explicit path`(case)
+            `Check the selected file, function and target against the case. Check for missing prerequisites
+                and unrelated documents`(run, skillPath, case)
             val output = `Compare the run with the user's finished output: content, selection, naming, location, side effects`(run, case.reference)
             val cost = reviewExecutionCost(`Pair the run's trace with the corresponding historical decisions`(run, case))
             output to cost
         }
-        `Fix output regressions and avoidable cost caused by the skill or missing guidance`(skillPath, runs)
+        `Fix routing or output regressions and avoidable cost caused by the skill or missing guidance`(skillPath, runs)
         // Ablate before asking: drop or condense each part; keep it only if runs get worse without it.
-        for (part in `Sections, comments, and steps of the skill`(skillPath)) {
+        for (part in `Sections, comments and steps in the entry and its internal documents`(skillPath)) {
             if (`Results and execution cost stay as good without the part`(part)) `Remove the part, or condense it into a keyword`(part)
         }
+        `Before retiring an entry, verify every affected caller against the replacement, including
+            schedules and recovery even if absent from the cases. Keep unverified paths working`(skillPath, runs)
         val feedback = askUser("Runs compared with your past outputs, plus unverified parts:\n$runs\nDoes the skill meet your requirements?")
     } while (!feedback.accepted)
 }
