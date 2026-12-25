@@ -102,11 +102,15 @@ suspend fun reviewCandidate(intentId: String, dbPath: Path = defaultLedgerPath()
         "暂缓（冷却 14 天）" -> `Close bound SQLite dispatch: snoozed until now + 14 days`(dbPath, intentId)
         "永久忽略" -> `Close bound SQLite dispatch: ignored`(dbPath, intentId)
         "采纳" -> {
-            // Keep dispatch open until reviewSkill + user final acceptance finish.
+            // Keep dispatch open until reviewSkill, user final acceptance, and delivery finish.
+            // Final acceptance authorizes committing the accepted changes, pushing, and syncing to all devices.
             val skillPath = `Write minimal AgentScript following better-skill-workflow; mark unverified behavior`(model, location)
             // Real historical cases with finished outputs (never pass an empty list).
             reviewSkill(skillPath, cases = `Pick historical cases with finished outputs`(history))
-            `Close bound SQLite dispatch: accepted with actual path and revision`(dbPath, intentId, skillPath)
+            val revision = `Commit only the accepted changes (preserving unrelated local edits), push after checking
+                outgoing commits, and fast-forward sync all online devices with PersonalSkills (when repo-backed);
+                keep dispatch open if delivery or sync is incomplete`(skillPath)
+            `Close bound SQLite dispatch: accepted with actual path and revision`(dbPath, intentId, skillPath, revision)
         }
         else -> `Revise model/location from user feedback and confirm again before writing`(item, answer)
     }
