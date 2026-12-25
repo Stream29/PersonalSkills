@@ -8,13 +8,14 @@ description: Use Feishu/Lark through browser
 ```kotlin
 // Entry points: Web Messenger and search, Documents, Knowledge AI, Minutes.
 // Multiple browsers (`chrome-devtools` on ThinkPad, `chrome-devtools-xiaoxin` on Xiaoxin) and multiple employers' Feishu tenants may stay logged in; verify target device and tenant (`/space/api/user/` -> `tenant_id`) before reading or writing.
-// Never steal the user's active tab: reuse an existing same-origin tab without navigating it or calling `bringToFront`, restore the prior DevTools `select_page` on exit, and close only background tabs you opened.
+// On-demand tab lifecycle: open an unfocused background tab (`bringToFront = false`) only when needed, close it immediately in `finally`, and restore the prior DevTools `select_page` without `bringToFront`. Never keep Feishu tabs parked open long-term, and never steal, navigate, or close tabs the user already had open.
 // Split large DOM edit scripts into <20s batches to avoid Chrome DevTools RPC timeouts.
 // Code blocks render `.code-block-caption-editor` before `.code-block-zone-container`; target `.code-block-zone-container .ace-line`, never bare `.ace-line`.
 
-/** Prefer same-origin APIs on an existing Feishu tab over scraping virtualized DOM for read-only doc, wiki, or activity lookups. */
+/** Prefer same-origin APIs in an on-demand background Feishu tab over scraping virtualized DOM for read-only doc, wiki, or activity lookups. */
 fun readFeishuDocsViaApi(target: FeishuTarget) {
-    val (tab, originalPageId) = `Reuse existing same-origin Feishu tab without navigating or open unfocused background tab`(target)
+    // Open a lightweight same-origin Feishu page (not `/next/messenger/`) so API reads do not spin up Messenger or auto-read chats.
+    val (tab, originalPageId) = `Open unfocused background tab on target Feishu origin without bringToFront`(target)
     try {
         // Stop without switching accounts if unauthenticated or `/space/api/user/` `tenant_id` does not match.
         `Verify logged-in employer/tenant via /space/api/user/`(tab, target)
@@ -28,13 +29,13 @@ fun readFeishuDocsViaApi(target: FeishuTarget) {
             is RecentActivity -> `Fetch recent docs via /space/api/explorer/recent/list/ reusing observed page query params`(tab, target)
         }
     } finally {
-        `Close tab only if opened by us and restore originalPageId without bringToFront`(tab, originalPageId)
+        `Close tab and restore originalPageId without bringToFront`(tab, originalPageId)
     }
 }
 
 /** Inspect recent document comments across spaces without missing shared docs or hitting dead space-list endpoints. */
 fun inspectFeishuDocComments(workspace: Workspace, checkNotifications: Boolean = true) {
-    val (tab, originalPageId) = `Reuse existing same-origin Feishu tab without navigating or open unfocused background tab`(workspace)
+    val (tab, originalPageId) = `Open unfocused background tab on target Feishu origin without bringToFront`(workspace)
     try {
         `Verify logged-in employer/tenant via /space/api/user/`(tab, workspace)
         // Never call `/space/api/wiki/v2/space/get_space_list/` (redirects to `www.feishu.cn/404` -> CORS error);
@@ -43,7 +44,7 @@ fun inspectFeishuDocComments(workspace: Workspace, checkNotifications: Boolean =
         // Both `/space/api/commentid/all` and `/space/api/comment/batch?obj_type=22&token=<objToken>` require POST with `application/x-www-form-urlencoded` (not GET or JSON).
         `Batch-fetch comment IDs and threads via form-encoded POST`(tab, docs)
     } finally {
-        `Close tab only if opened by us and restore originalPageId without bringToFront`(tab, originalPageId)
+        `Close tab and restore originalPageId without bringToFront`(tab, originalPageId)
     }
     // Checking reply timestamps across known wiki spaces alone misses resolve/reaction events and docs outside those spaces; also check Docs Assistant notifications.
     if (checkNotifications) readFeishuMessenger(workspace, focusThread = "Docs Assistant")
@@ -98,19 +99,19 @@ fun createNativeTable(docTab: FeishuTab, source: MarkdownTable, insertAfter: Blo
     `Scroll to table start and drag .resizer-line-hotzone handles proportionally to ~800px total width`(docTab)
 }
 
-/** Read Web Messenger without leaving an active chat open to auto-mark incoming messages as read. */
+/** Read Web Messenger in an on-demand background tab, clear active chat state, and close the tab immediately afterward. */
 fun readFeishuMessenger(targetWorkspace: Workspace, focusThread: String? = null) {
-    `Verify logged-in employer/tenant matches`(targetWorkspace)
-    val (tab, originalPageId) = `Reuse existing unfocused Messenger tab (keep open on exit) or open unfocused background tab (close on exit)`(targetWorkspace)
+    val (tab, originalPageId) = `Open unfocused background tab to /next/messenger/ without bringToFront`(targetWorkspace)
     try {
-        // An idle Messenger tab on another device can render blank (`feedCount == 0`) even after reload; confirm feeds loaded or open an unfocused Messenger tab on the active logged-in browser.
+        `Verify logged-in employer/tenant via /space/api/user/`(tab, targetWorkspace)
+        // Confirm feeds rendered before trusting empty results (hydration lag or a stale session on another device can yield `feedCount == 0`).
         `Verify Messenger feed list rendered before trusting empty results`(tab)
         `Read target threads, search results, or Docs Assistant notifications`(tab, focusThread)
     } finally {
-        // Navigating to `/next/messenger/` alone keeps the active chat open via sessionStorage; reloading a deep-linked chat URL also reopens it.
+        // Clear active chat state before closing so a later Messenger open cannot restore the chat and auto-mark incoming messages as read.
         `Remove sessionStorage keys: activeFeed, FEED_ACTIVE_ID, lark_messenger_saved_state, chatSubscribeHolders, NAVIGATION_TO_CACHE`(tab)
-        `Navigate or reload to /next/messenger/ and verify no active chat composer remains open`(tab)
-        `Close tab only if opened by us and restore originalPageId without bringToFront`(tab, originalPageId)
+        `Navigate to /next/messenger/ and verify no active chat composer remains open`(tab)
+        `Close tab and restore originalPageId without bringToFront`(tab, originalPageId)
     }
 }
 ```
