@@ -5,10 +5,10 @@ description: "Use when controlling or inspecting Chrome via `kodex chrome-devtoo
 
 # Chrome DevTools MCP
 
-Use `kodex chrome-devtools` CLI instead of MCP tool calls directly.
+Use `kodex chrome-devtools` CLI (or the target host's server, e.g. `kodex chrome-devtools-xiaoxin`) instead of MCP tool calls directly.
 
-If it is unavailable, reconnect on your own or ask the user.
+The user configures the system/desktop Chrome entry (check `.desktop` `Exec` on Linux) with remote-debugging startup flags so Chrome exposes the endpoint for `--browserUrl` without a manual allow prompt. When starting Chrome, launch that configured entry—calling a raw binary skips those flags and breaks `--browserUrl` (e.g. `HTTP Not Found`).
 
-If the mcp timed out, the reason is that user did not click the allow button in the Chrome DevTools prompt.
+If unavailable or timed out, reconnect and check the Chrome startup flags and MCP/endpoint state rather than changing the MCP mode; the Chrome DevTools allow prompt only applies to prompt-gated modes (such as `--autoConnect`), not to startup-flag `--browserUrl` connections.
 
 Capabilities: pages & navigation, a11y snapshots & screenshots, input/form interaction, JS/CSS inspection, console/network/logpoints, emulation, Lighthouse, performance traces, heap snapshots, screencasts.
