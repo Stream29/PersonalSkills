@@ -85,13 +85,13 @@ actual suspend fun reviewSkill(skillPath: Path, cases: List<Case>) {
         // Discovery only: test indirect wording, combined intents and near misses. Never execute these probes.
         `Give a fresh subagent only the requests and all available name/description pairs. Check for missed
             and extra matches. Trim redundant words, fix gaps and retest edits blind`(skillPath, cases)
-        `Inventory public top-level functions in the entry and every owned guide, even files with no
-            expect/actual markers. Exclude examples, data members, task scripts and private/internal helpers.
-            Match each export both ways by implementation path and signature, including suspend, receiver,
-            type parameters, name, ordered parameter names/types, varargs and result. Reject bare public
-            functions, missing, duplicate or stray pairs, and defaults on actual. Check defaults and
-            call shapes against existing callers, including direct guides and model-only entries.
-            Resolve imports from the shared installation as well as the checkout`(skillPath)
+        `Inventory public top-level declarations (functions and objects) in the entry and every owned guide,
+            even files with no expect/actual markers. Exclude examples, data members, task scripts and
+            private/internal helpers. Match each export both ways by implementation path and signature,
+            including suspend, receiver, type parameters, name, ordered parameter names/types, varargs
+            and result. Reject bare public declarations, missing, duplicate or stray pairs, and defaults
+            on actual. Check defaults and call shapes against existing callers, including direct guides
+            and model-only entries. Resolve imports from the shared installation as well as the checkout`(skillPath)
         val runs = cases.map { case ->
             // Fresh context per real case. No target hints or preloaded guides. Explicit paths bypass discovery.
             // Run safe parts for real; stub and record irreversible effects. Use historical results

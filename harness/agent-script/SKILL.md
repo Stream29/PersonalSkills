@@ -25,22 +25,39 @@ description: Use to author, plan, and execute structured agent tasks and workflo
 ## Skill exports
 
 ```kotlin
-// Every public top-level Skill operation has one bodyless `expect fun` and one `actual fun` body.
-// For a suspending call use `expect suspend fun` and `actual suspend fun`.
-// List signatures in SKILL.md, or import a declaration index (operations.md) for a model-only entry.
-// Each `// actual: <file>` applies to the following declarations until the next group. Resolve paths
-// relative to the declaring file. Use `// actual: SKILL.md` for bodies in the entry itself.
-// This is AgentScript notation, not a Kotlin build. A declaration neither loads a guide nor runs it.
-// Example from apps-and-services, not an export of AgentScript:
-//   SKILL.md, under `// actual: telegram-browser.md`: expect fun readTelegramChat(target: ChatTarget)
-//   telegram-browser.md: actual fun readTelegramChat(target: ChatTarget) { ... }
+// Every public top-level Skill declaration (`fun`, `suspend fun`, `object`, `data object`, `class`)
+// has one bodyless `expect` declaration and one `actual` definition.
+// Place `expect` declarations in `SKILL.md` (or an imported `operations.md` index) for entry-level
+// discovery, or in a guide file itself when the operation is scoped to that guide rather than top-level `SKILL.md`.
+// Each `// actual: <file>` applies to the following `expect` declarations until the next group;
+// resolve paths relative to the declaring file, and use `// actual: <current-file>` for same-file bodies.
+// This is AgentScript notation, not a Kotlin build. An `expect` declaration neither loads a guide nor runs it.
 
 // Match the full signature, including receiver, suspend, vararg and return type. Defaults live only
-// on expect. For omitted arguments, use the owning skill's declarations, not the caller's index.
+// on `expect`. For omitted arguments, use the owning declaration's defaults, not a caller's summary.
 // Read just the selected bodies and their guards, imports and cleanup. Stop on missing required inputs,
 // missing or ambiguous implementations, or mismatched signatures.
-// Helpers are private (one file) or internal (sibling guides). Examples, task scripts, data members
+// Helpers are `private` (one file) or `internal` (sibling guides). Examples, task scripts, data members
 // and prose-only references are not Skill exports. Do not invent functions to wrap them.
+```
+
+Example (not exports of AgentScript):
+
+```kotlin
+// File: skills/devices/SKILL.md
+// actual: redmi-k90-max.md
+expect data object RedmiK90Max : Device
+
+// File: skills/devices/redmi-k90-max.md
+actual data object RedmiK90Max : Device {
+    fun connect() = sh("ssh -o BatchMode=yes root@redmi-k90-max")
+}
+
+// File: skills/devices/redmi-k90-max-play-integrity.md (guide-scoped export, not hoisted to SKILL.md)
+// actual: redmi-k90-max-play-integrity.md
+expect fun RedmiK90Max.updatePlayIntegrityKeybox(refreshPifIfNeeded: Boolean = true)
+
+actual fun RedmiK90Max.updatePlayIntegrityKeybox(refreshPifIfNeeded: Boolean) = withContext(this) { ... }
 ```
 
 ## Subtask
