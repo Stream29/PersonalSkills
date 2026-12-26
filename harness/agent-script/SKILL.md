@@ -106,9 +106,9 @@ val ready = task.phase == Phase.Executable && task.dependencies.all { it.phase =
 ## Subagent Delegation
 
 ```kotlin
-// Delegate a subtask by handing its document to a subagent; the subagent holds its flock.
-// Launch delegated subtasks inside `coroutineScope`; the scope returns only after all finish.
-// Accept results by checking each subtask's completion and output, not lock release.
+// Hand off a deliverable, its scope and check. Keep consecutive steps with the same executor
+// unless parallelism, expertise or required independence warrants another handoff.
+// Join only the children of this scope. Accept their outputs, not just their return.
 coroutineScope {
     launch { AdaptAppTracing(layer = 7) }   // subagent
     launch { AdaptAgentTracing(layer = 7) } // subagent
@@ -121,7 +121,7 @@ coroutineScope {
 
 ```kotlin
 // Asking the user and long-running operations of uncertain duration are suspend functions.
-// Calling one suspends the task: park `/*PC*/` on it and release held locks while waiting.
+// Park `/*PC*/` on the call. Retain ownership, not a card lock or an idle execution slot.
 // Authorizations and decisions are results of these calls; bind them as values.
 // `askUser` calls the ask-user tool.
 val draft = `Draft the APPROVE text`()
@@ -135,12 +135,10 @@ if (authorization.choice == "Approve") {
 ## Resource Scope
 
 ```kotlin
-// Hold resources with scope functions; they release on every exit path.
-// Prefer them over try/finally for cleanup.
-taskFlock.withLock {
-    `Create an isolated temporary worktree`().use { worktree ->
-        `Run contract and integration regressions`(worktree)
-    }
+// Scope resources to actual use, including live background work. Release on every exit.
+// Card locks protect only a short read-check-write, never the work or wait.
+`Create an isolated temporary worktree`().use { worktree ->
+    `Run contract and integration regressions`(worktree)
 }
 ```
 
@@ -218,8 +216,8 @@ do {
 
 // Replan by rewriting pending steps; the script is the living plan.
 
-// Done means the script finished and every scoped child coroutine finished.
-// Then remove `/*PC*/` and move the task to Done; lock release alone is not completion.
+// Remove the last `/*PC*/` only when the script and scoped children have finished
+// and current evidence establishes the promised outcome, including required acceptance.
 ```
 
 ## Task Scope
@@ -229,7 +227,7 @@ do {
 // - Context: required sources, entry points and what to read only if needed.
 // - Effects: target objects, operations and expected writes, including files.
 // - Resources: shared or exclusive resources and when they are needed.
-// - Outcome: the observable result owed to the caller.
+// - Outcome: observable delivery conditions, including required acceptance.
 // Keep it short. Include only relevant dimensions; estimate read and write sizes when useful.
 // Scope describes the work, not its authorization or execution history.
 ```
@@ -237,10 +235,9 @@ do {
 ## Task State
 
 ```kotlin
-// Record decisions, rationale and grants here. Update scope when a decision changes the work.
-// Local variables and runtime state live in a `# Task State` section of the same document,
-// parallel to `# Task Script`. Record each bound value under its variable name.
-// Write the value as soon as the call returns; read it back when resuming.
+// In `# Task State` beside `# Task Script`, keep decisions, rationale and grants. Update scope on change.
+// Bind results by variable as they arrive. For recovery keep the owner, outstanding calls and
+// receipts, evidence and its version. Resume from these facts and `/*PC*/`, not a second queue.
 
 // # Task Scope
 // - Context: pinned stack heads and reviewer feedback.
@@ -255,7 +252,7 @@ val feedback = askUser(listOf(Question("Review docs/plan.md and leave FIXME note
 // - pinned: main = 262158cf, top = fb01efbfd5 (26 layers)
 // - feedback:
 //   - "Merge Steps into Control Flow"
-//   - "Prefer flock.withLock {} over try/finally for cleanup"
+//   - "Scope temporary resources to their actual use"
 ```
 
 ## Execution Context

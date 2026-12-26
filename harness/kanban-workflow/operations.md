@@ -10,11 +10,9 @@ expect fun promoteDraftItem(draftFile: Path = Path("kanban/Draft.md"), item: Dra
 expect suspend fun planAndEnqueue(task: Task)
 
 // actual: execution.md
-expect fun runExecutableTask(task: Task)
+// One assigned card, including recovery. Readiness is not authority.
+expect suspend fun runExecutableTask(task: Task)
 expect fun Task.isReady(): Boolean
-// For the authorized owner holding the stable card lock only.
-expect fun claimExecutableTask(task: Task): Boolean
-expect fun runActiveTask(task: Task)
 
 // actual: delivery.md
 // All board writers, including direct edits and interrupted handoffs.

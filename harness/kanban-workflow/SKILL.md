@@ -19,8 +19,8 @@ enum class Phase(val dir: String) {
 
 /**
  * Markdown document named `YYYY-MM-DD-title.md` (stable unique filename across phases).
- * Tasks form a tree via [parent] and [subtasks]: decomposed work, subagent delegations,
- * and shared resource locks are standalone child [Task] documents imported by [script].
+ * [scope] defines the outcome and constraints, [script] the operations, [state] the facts.
+ * An imported subtask serves its parent's outcome. Neither a resource nor a dispatch is a goal.
  */
 data class Task(
     val fileName: String, // YYYY-MM-DD-title.md
