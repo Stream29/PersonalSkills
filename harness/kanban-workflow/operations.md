@@ -28,7 +28,7 @@ expect suspend fun produceChanges(board: Path, watch: Boolean = false)
 // actual: issue-scan.md
 // Choose one behavior only when asked. A specified PR, card or delivery goes to reviewTarget.
 expect fun scanNextBehavior(repository: Path, board: Path, history: Path)
-expect fun reviewTarget(repository: Path, target: ReviewTarget, firstSeat: Agent = neon): Review
+expect fun reviewTarget(repository: Path, target: ReviewTarget): Review
 
 // actual: planner.md
 expect suspend fun advanceDiscussions(board: Path, watch: Boolean = false)

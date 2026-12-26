@@ -3,6 +3,7 @@
 ```kotlin
 @file:Import("SKILL.md")
 @file:Import("delivery.md")
+@file:Import("~/.agents/skills/agent-preference/SKILL.md")
 
 actual suspend fun runExecutableTask(task: Task) =
     executeGoals(`Only this explicitly assigned card and its authorized subtasks; no arrivals`(task))
@@ -23,8 +24,14 @@ internal suspend fun executeGoals(mandate: Mandate) {
             // not Active cards. A receipt enables settlement, not another launch.
             val enabled = facts.operations.filter { op ->
                 (if (op.claim) op.task.isReady() else op.task.phase == Phase.Active && op.owned) &&
-                    op.preconditionsHold && mandate.allows(op) && op.resourcesAvailable && !op.inFlight
-            }
+                    op.preconditionsHold && mandate.allows(op) && !op.inFlight
+            }.flatMap { op ->
+                // Keep coordination, receipt handling and acceptance with their owners.
+                if (!op.isExecution) listOf(op)
+                else `Bind executionRunner to each ready unit within this script step, including repairs and
+                    resumes. Preserve dependencies, grants and call identity. Record missing decisions or
+                    unavailable runners as blockers, not local work`(op, executionUnits(op.work), ::executionRunner)
+            }.filter { it.resourcesAvailable }
             val batch = `Select mutually compatible steps without starvation. Compare delivery time saved
                 across goals against context, handoff, integration and rework costs. Prefer finishing over
                 feeding a bottleneck, but launch independent work that can overlap. No fixed ordering.
@@ -68,8 +75,9 @@ private fun advance(op: Operation): Boolean {
             Reserve this call once in Task State by script position and invocation, or return null`(op)
     } ?: return false
     val receipt = `Acquire resources without waiting; on conflict record not started. Recheck owner, revision
-        and grant before acting locally or dispatching through the parent script. Keep the call ID, result or
-        uncertainty in the caller's handoff even on failure. Release resources when actual use ends`(intent)
+        and grant. For execution, use the selected runner locally only on a match; otherwise dispatch the
+        assigned unit through the parent script. Keep the call ID, result or uncertainty in the caller's
+        handoff even on failure. Release resources when actual use ends`(intent)
     return task.withFlock {
         val current = `Reload the unique Active card matching owner and reserved call; otherwise return null
             without writing`(intent) ?: return@withFlock false

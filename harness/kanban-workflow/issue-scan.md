@@ -15,10 +15,7 @@ actual fun scanNextBehavior(repository: Path, board: Path, history: Path) {
             require the same owned Discussion edits, not just a matching issue`(notes, board)
         val past = notes.`Use prior notes and cards as evidence, not templates. Later corrections replace earlier conclusions`(
             board.changedEvidence(notes.linkedCards))
-        val firstSeat = neon.withFallback(deepseek) { receipt ->
-            receipt.`Neon confirmed unavailable or quota refusal still in force; never infer from a timeout or unknown receipt`()
-        }
-        val focus = past.resumeUnblockedWork(board, firstSeat) ?: run {
+        val focus = past.resumeUnblockedWork(board, neon) ?: run {
             val covered = past.completed + past.pending
             val fresh = repository.`Find one requirement edited in lockstep, parallel implementations of a transition, or state kept in sync with its source`(
                 excludeSameBehavior = covered)
@@ -33,7 +30,7 @@ actual fun scanNextBehavior(repository: Path, board: Path, history: Path) {
                 ?: return@tryWithExclusiveDirectory pending
         }
 
-        val review = reviewTarget(repository, focus, firstSeat)
+        val review = reviewTarget(repository, focus)
         val cards = if (review.complete) saveDiscussionEvidence(board, focus, review) else emptyList()
         val lesson = review.`Which obligation disappeared or proved necessary? Credit only a prior cause and effect, not card count or incidental wins`(
             past.applicablePredictionFor(focus))
@@ -48,7 +45,7 @@ actual fun scanNextBehavior(repository: Path, board: Path, history: Path) {
 
 // Read-only. The caller owns selection, history and any handoff. No builds, tests, UI or public review.
 // No board writer for this entry. Unverified end to end: uncommitted delivery snapshots.
-actual fun reviewTarget(repository: Path, target: ReviewTarget, firstSeat: Agent): Review {
+actual fun reviewTarget(repository: Path, target: ReviewTarget): Review {
     val focus = `Pin exactly the requested scope. For a behavior use the current source revision; no
         prior version required. For a named card use its version and cited sources. For a change require
         reproducible before/after sources: PR base and head, or the exact delivery ID, plan, acceptance
@@ -57,11 +54,9 @@ actual fun reviewTarget(repository: Path, target: ReviewTarget, firstSeat: Agent
     if (focus.incomplete) return `Report missing evidence to the caller; no verdict`(focus)
     // A delivery revision includes its ID and both snapshot identities, never just Git HEAD.
     val review = focus.reuseReviewIfSameObjectiveRevisionAndPremisesOr {
-        val prior = focus.`Reconcile original assignments and receipts by objective, revision and premises; keep valid work and any active replacement`()
-        // Only the autonomous scan's explicit override permits DeepSeek Flash Max when Neon is confirmed
-        // unavailable, even mid-review. Record why and both IDs. Start blind on the same revision; retain
-        // Astra's ID and valid pass. Keep the replacement through challenge; prefer Neon on new work.
-        val reviewers = listOf(firstSeat, astra.withReasoningEffort("max"))
+        val reviewers = listOf(neon, astra.withReasoningEffort("max"))
+        val prior = focus.`Reconcile original assignments and receipts by objective, revision and premises.
+            Preserve valid passes; report an unavailable or mismatched seat as a gap, never substitute`(reviewers)
         val brief = `Give both seats only the pinned scope, revision and these read-only checks. Review
             directly, no delegation or dialogue relay. Trace caller promises through implementations,
             writers, consumers and existing primitives. Reviewers apply understandCodeModel from

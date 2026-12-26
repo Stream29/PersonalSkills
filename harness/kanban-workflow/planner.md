@@ -134,27 +134,17 @@ private suspend fun planRevision(issue: Task, priorDraft: Proposal): Proposal {
         alternatives settled by planRevision may carry prepared approval actions.
         Reuse the solver's cases in edits, Task Script, dependencies and acceptance. Account for affected
         paths by change, existing coverage or a concrete distinction`(issue, proposal)
-    `Derive task and subtask scopes from each proposed plan. Make context, effects, resources
-        and outcomes precise enough to dispatch without repeating the investigation`(draft)
+    `Keep the whole card's outcome. Use executionUnits to write small, independently checkable steps
+        into each proposed Task Script. Supply context, effects, resources, dependencies and the chosen
+        approach. Settle design here, never in the executor`(draft, ::executionUnits)
     val subject = `Pin the exact text, task and subtask scopes, base revision, premises and evidence`(issue, draft)
     // Seats belong to this card's design review across revisions. Only conclusions depend on version and premises.
     val prior = `Recover seats, pending assignments and receipts by board, filename and objective
         from the card, designer and any existing handoff`(issue)
 
-    // Judge Astra's complete solution on every revision, before assigning reviewers. A broad request
-    // can reduce to one local rule; a small request can expand. File and line counts do not decide.
-    // Two views reusing one elapsed label can qualify; a one-file change to concurrent admission cannot.
+    // Judge Astra's complete solution on every revision. This selects review depth, not an executor.
     val fast = `Confirmed no prior seat or pending assignment, and no required independent review`(issue, prior) &&
-        `The plan covers the entire goal without dropping or deferring work. Evidence establishes
-            all four for the task and its subtasks together:
-            Context: the owning rule and its direct uses suffice to explain every affected case.
-                No open design question, material uncertainty or trade-off.
-            Effects: one low-risk local change at one owner. Other edits only wire in or test that
-                same rule. No change to contracts, protocols, state, lifetimes or concurrency.
-            Resources: no coordination across modules, other work or shared resources is needed.
-            Outcome: one focused check can show the intended result and what must stay unchanged,
-                using concrete inputs and expected outputs or an equivalent direct observation,
-                without relying on event ordering or interleavings`(issue, subject)
+        hasSmallScope(subject)
     val plan = if (fast) {
         // No separate proof, reviewer or challenge round.
         `Use Astra's draft unchanged. Return a fast-path receipt for Task State bound to the pinned subject,

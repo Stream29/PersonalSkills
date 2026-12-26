@@ -5,7 +5,7 @@
 @file:Import("delivery.md")
 @file:Import("~/.agents/skills/ask-user/SKILL.md")
 
-// Fixed dialogue root. Neon primary; DeepSeek Flash Max fallback. Present settled options,
+// Neon hosts the fixed dialogue. Present settled options,
 // relay feedback and apply receipts. No investigation, technical approval or design dispatch on arrival.
 // Keep existing bindings, including older in-flight reviews.
 actual suspend fun reviewIssue(issue: Task) {

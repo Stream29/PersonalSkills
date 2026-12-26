@@ -3,7 +3,6 @@
 ```kotlin
 @file:Import("issue-scan.md")
 @file:Import("delivery.md")
-@file:Import("~/.agents/skills/agent-preference/SKILL.md")
 
 // Unverified end to end: project change feeds with per-delivery snapshots. For a source audit
 // without a feed use issue-scan.md directly. Load the board writer only for authorized edits.
@@ -42,7 +41,7 @@ actual suspend fun produceChanges(board: Path, watch: Boolean) {
         for (delivery in change.unsettledDeliveries) {
             checkRunning()
             val result = `Reuse a matching review or an unchanged gap. Match board, card, delivery ID,
-                snapshots, plan and premises`(delivery) ?: reviewTarget(source.repository, delivery, firstSeat = neon).also {
+                snapshots, plan and premises`(delivery) ?: reviewTarget(source.repository, delivery).also {
                 `Save the result or gap and receipts before reporting`(delivery, it)
             }
             checkRunning()

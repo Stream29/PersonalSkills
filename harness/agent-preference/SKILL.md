@@ -8,15 +8,19 @@ description: Apply on task intake before deciding who executes, including planni
 ```kotlin
 // actual: SKILL.md
 expect fun Work.isFixedDialogue(): Boolean
+expect fun hasSmallScope(subject: Subject): Boolean
+expect fun executionUnits(work: Work): List<Work>
+expect fun executionRunner(work: Work): Agent?
 expect fun handle(work: Work)
 expect fun crossCheck(subject: Subject, prior: Review? = null): Review
 expect fun spawnSession(targetEnv: Environment = CurrentEnvironment, work: Work? = null): Session
 
-// User choices override defaults. Resolve lazily for the target environment; never pin IDs.
+// The user's latest applicable runner and effort override defaults, including on refill or resume.
+// Resolve lazily for the target environment; never pin IDs.
 // Match Responses providers via `kodex provider list` or a confirmed current configuration.
 // A denied lookup is not evidence of absence. Report unresolved settings; never guess IDs.
 // New Astra agents and sessions: pass --provider <id> --model <slug> explicitly, preserving requested effort.
-// Use the fallback only when the primary is confirmed unavailable (e.g. absent, unsupported model, quota exhausted or outage).
+// Use Astra's provider fallback only when its primary is confirmed unavailable (e.g. unsupported, out of quota or offline).
 // Reuse existing agents; reconcile uncertain launches instead of spawning a duplicate.
 val astra = responses("tokenflux-codex", model = "gpt-6.3-astra", fallbackProvider = "code4ai")
 // DeepSeek Flash Max: DeepSeek (deepseek_responses), --provider <id> --model deepseek-flash --reasoning-effort max.
@@ -25,15 +29,6 @@ val deepseek = responses("DeepSeek", model = "deepseek-flash", reasoningEffort =
 val neon = acp("agy", "model=gemini-4-neon", "thought_level=xhigh")
 val helium = acp("agy", "model=gemini-helium", "thought_level=xhigh")
 
-// Guiding principle:
-// - Prefer Neon (agy) for user interaction, including fixed user dialogue.
-//   Use DeepSeek Flash Max ONLY as Neon's fallback for fixed user dialogue when agy/Neon is confirmed unavailable.
-// - Prefer Helium (fast and cheap) for pure execution as an AgentScript interpreter:
-//   the plan fixes the steps, branches and completion checks. No design or review remains.
-// - Prefer Neon for other high-volume, closed-boundary, well-specified work
-//   that can be specified constructively (stating what it is / what to do).
-// - Prefer Astra (specify/reduce into constructive tasks, or execute directly) for uncertain,
-//   open-world work that may need mid-flight redesign and can only be specified by boundaries.
 // For optional planning, delegation, handoffs or review, compare against continuing locally:
 // E[loss avoided + time saved] > E[extra inference + coordination + delay + false positives].
 // Judge qualitatively; never invent scores or waive requested work.
@@ -43,15 +38,49 @@ actual fun Work.isFixedDialogue(): Boolean =
         May dispatch owners and apply exact receipts, even when an existing grant skips the question.
         Every substantive decision and revision belongs to someone else`(this)
 
-actual fun handle(work: Work) {
-    // Choose the dialogue runner at root creation. A child can only ask its parent.
-    if (work.isFixedDialogue()) return `Run the fixed workflow in this root; do not spawn a dialogue relay`(work)
-    if (currentAgent.matches(deepseek)) {
-        // Before all local shortcuts, including trivial execution and review.
-        return `Resume the owner or delegate via Kodex: Astra for design, trade-offs and revisions;
-            Neon for investigation and verification. The owner handles execution and any required
-            independent crossCheck. Await a user-ready answer or question`(work, astra, neon)
+// Planning review depth only. Never use this test to choose an executor.
+// Judge the whole task including subtasks and called skills, not the next edit or file count.
+// Two views reusing one elapsed label can qualify; a one-file change to concurrent admission cannot.
+actual fun hasSmallScope(subject: Subject): Boolean =
+    `Require evidence for all four, without dropping or deferring any part of the goal:
+        Context: the owning rule and its direct uses suffice. No open design question, material uncertainty or trade-off.
+        Effects: one low-risk local change at one owner. Other edits only wire in or test that rule.
+            No change to contracts, protocols, state, lifetimes or concurrency.
+        Resources: no coordination across modules, other work or shared resources.
+        Outcome: one focused check shows the intended result and what must stay unchanged,
+            with concrete inputs and expected outputs or equivalent observation, independent of event order`(subject)
+
+// Every executor, including a fallback, gets one small outcome with no design left to do.
+private fun Work.isExecutionUnit(): Boolean =
+    `One bounded change or operation with known inputs, dependencies, allowed effects, steps and check.
+        The plan or direct instruction settles how to implement it, including branches and called skills.
+        No investigation, trade-off, design choice or independent review is delegated as execution`(this)
+
+actual fun executionUnits(work: Work): List<Work> {
+    if (work.isExecutionUnit()) return listOf(work)
+    return `Split the remainder into small, independently checkable outcomes, not files or tool calls.
+        Keep dependencies, resources and whole-task acceptance. Have Astra settle missing design;
+        leave unresolved choices with the owner. Describe units only, never launch them here`(work, astra)
+}
+
+// Same order for implementation, repairs and scripted actions, regardless of duration.
+actual fun executionRunner(work: Work): Agent? {
+    if (!work.isExecutionUnit() || `An earlier attempt is live or its effects are unknown`(work)) return null
+    val order = `Honor the latest explicit runner and effort; otherwise use this order`(work, listOf(helium, astra, deepseek))
+    return order.firstOrNull { runner ->
+        !`Confirmed unavailable or unable to finish this unit as specified`(runner, work)
     }
+}
+
+actual fun handle(work: Work) {
+    // The assignment, not the model name, identifies an executor. Never re-route a fallback on arrival.
+    if (work.isAssignedExecution) {
+        if (!work.isExecutionUnit()) return `Return the gap to the owner without acting`(work)
+        return `Execute only this unit and its check. On drift, a missing decision or an unplanned failure,
+            stop and return the evidence, completed effects and remainder. Never redesign or re-delegate`(work)
+    }
+    // Neon hosts user interaction, including fixed dialogue. A child can only ask its parent.
+    if (work.isFixedDialogue()) return `Run the fixed workflow in this root; do not spawn a dialogue relay`(work)
     // The coordinator owns communication, integration and delivery. Assigned reviewers
     // investigate directly without routing their assignment back through this policy.
     if (work.isAssignedReviewPass) return executeLocally(work)
@@ -63,41 +92,33 @@ actual fun handle(work: Work) {
         return
     }
 
-    val executor = when {
-        work.requiresUserInteraction -> neon // mixed interaction and substantive work
-        work.isExploration -> neon
+    if (work.requiresUserInteraction) return `Keep the conversation in this root. Route the substantive
+        assignments separately through handle; needing a user decision does not make the host the implementer`(work)
+    // Use Kodex only: reuse the matching agent or kodex agent spawn with an explicit runner.
+    val specialist = when {
         work.isWorkflowPlanning || work.isOpenEndedDesign || work.isUncertainOrBoundaryOnly -> astra
-        // Judge the actual steps, including called skills, not the presence of a script.
-        // At an unscripted decision, Helium returns progress and results to the coordinator
-        // to route only the remaining work through handle.
-        work.isPlanExecution && work.isPureExecution -> helium
-        work.isPlanExecution -> {
-            // Neon must receive a sufficiently decomposed task: clear scope, dependencies
-            // and completion criteria, with no material design decisions left.
-            // Astra atomically judges sufficiency and decomposes if needed
-            // (locally only when already Astra; otherwise delegate to Astra via Kodex below).
-            if (work.isClearedByAstra) neon
-            else when (val decision = `Have Astra judge sufficiency and decompose if needed`(work)) {
-                KeepAsIs -> neon
-                is Decomposed -> return `Route each resulting task through handle`(decision.tasks) // Astra-ready execution tasks are cleared
-            }
-        }
-        else -> neon // constructive closed-boundary work
+        work.isExploration -> neon
+        else -> null
     }
-    // Reuse a matching agent or `kodex agent spawn --name ... --message ...` with explicit runner.
-    // No standalone CLI, native subagent tool or session fallback. Report spawn rejection.
-    val result = when {
-        currentAgent.matches(executor) -> executeLocally(work)
-        work.isTrivial && !work.isExploration && !work.requiresUserInteraction -> executeLocally(work)
-        else -> `Delegate by default and await the deliverable, not the receipt`(executor, work)
+    val execution = if (specialist == null) work else {
+        val brief = `Isolate the investigation or design; exclude implementation`(work)
+        val result = if (currentAgent.matches(specialist)) executeLocally(brief)
+            else `Delegate and await the deliverable, not the receipt`(specialist, brief)
+        val needsReview = if (specialist == neon) {
+            `Independent review was requested or could resolve a dispute that changes the conclusion`(brief, result)
+        } else work.isOpenEndedDesign || `Extra review is worthwhile`(result)
+        val settled = if (needsReview) crossCheck(result) else result
+        // A plan alone never authorizes implementation.
+        `Extract only implementation requested and authorized by the original assignment, using the settled
+            result. If none or unresolved, report the result or gap and return null`(work, settled) ?: return
     }
-    val needsReview = if (work.isExploration) {
-        `User requested independent review of the findings`(work) ||
-            `Independent review could resolve a remaining dispute that changes the conclusion`(result)
-    } else {
-        work.isOpenEndedDesign || `Extra review is worthwhile`(result)
-    }
-    if (needsReview) crossCheck(result)
+    val delivery = `For each ready unit choose executionRunner. Reuse a matching executor; run locally only
+        on a match. Mark it as assigned execution. Await results, not launch receipts. Reconcile uncertain
+        effects before any retry. On confirmed runner failure reselect for the unfinished part only.
+        Report blocked units. Return design gaps to Astra, re-split, then integrate against the original goal`(
+        executionUnits(execution), ::executionRunner
+    )
+    if (`Extra review is worthwhile`(delivery)) crossCheck(delivery)
 }
 
 actual fun crossCheck(subject: Subject, prior: Review?): Review {
@@ -158,13 +179,9 @@ actual fun spawnSession(targetEnv: Environment, work: Work?): Session {
             work = work,
         )
     }
-    if (work?.isFixedDialogue() == true) {
-        // Fallback for fixed dialogue only when agy/Neon is confirmed unavailable.
-        // Missing or ambiguous DeepSeek provider: report the gap, never guess IDs or silently inherit.
-        return `Run kodex session spawn once with the resolved Responses flags, the workspace in --cwd
-            and the complete first --message. Retain both creation and submission receipts`(targetEnv, deepseek, work)
-    }
+    if (work?.isFixedDialogue() == true || work?.requiresUserInteraction == true)
+        error("Neon unavailable: report the blocked dialogue and preserve its handoff for recovery")
     // unverified: no past run for environments without an agy profile
-    return `Run kodex session spawn`(targetEnv, astra)
+    return `Run kodex session spawn with the same workspace and first message`(targetEnv, astra, work)
 }
 ```
