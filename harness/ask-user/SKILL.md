@@ -21,8 +21,11 @@ actual suspend fun askUser(questions: List<Question>): UserAnswer {
     return if (tool != null) {
         // In Kodex CLI, `--wait` ties an unanswered ask to the CLI stream (disconnect attempts withdrawal)
         // and fits only short direct replies. For decisions that must survive disconnects or turns, create
-        // without `--wait` to retain ask_id and resolved_event_id; on unknown outcomes check `kodex ask get <ASK-ID>`
-        // or `kodex ask list --agent <id>` and stop rather than duplicating an ask whose state stays unknown.
+        // without `--wait`: exit 0 returns flat top-level JSON (`ask_id`, `resolved_event_id`, `revert_clock` —
+        // no `ok`/`result`/`data` wrapper, unlike `agent`/`session`/`ask answer`; `ask get`/`list` also omit it),
+        // and non-zero exit signals failure. Require non-empty `ask_id` without assuming an envelope; on parse
+        // errors or unknown outcomes, reuse the printed ID or check `kodex ask get <ASK-ID>` /
+        // `kodex ask list --agent <id>` and stop rather than duplicating an ask whose state stays unknown.
         // Rely on the tool's built-in Other branch for free-form input without duplicating it;
         // add an explicit free-form option only when the tool has no built-in Other branch.
         tool.invoke(questions)
