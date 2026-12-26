@@ -23,7 +23,7 @@ The single [kanban-workflow](harness/kanban-workflow/SKILL.md) entry defines `Ph
 For a [pipeline](harness/kanban-workflow/pipeline.md), select only the requested roles:
 
 - [Producer](harness/kanban-workflow/producer.md) tracks plan changes and deliveries. [Issue Scan](harness/kanban-workflow/issue-scan.md) reviews a specified target or selects one behavior when explicitly asked.
-- [Planner](harness/kanban-workflow/planner.md) plans and enqueues with authority.
+- [Planner](harness/kanban-workflow/planner.md) plans and enqueues with authority; [Review](harness/kanban-workflow/review.md) runs the bound decision dialogue.
 - [Worker](harness/kanban-workflow/worker.md) needs separate execution authority.
 - [Supervisor](harness/kanban-workflow/supervisor.md) checks progress independently, without operating the queue.
 

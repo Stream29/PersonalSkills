@@ -1,0 +1,130 @@
+# Kanban Review
+
+```kotlin
+@file:Import("SKILL.md")
+@file:Import("delivery.md")
+@file:Import("~/.agents/skills/ask-user/SKILL.md")
+
+// Fixed dialogue root. Neon primary; DeepSeek Flash Max fallback. Present settled options,
+// relay feedback and apply receipts. No investigation, technical approval or design dispatch on arrival.
+// Keep existing bindings, including older in-flight reviews.
+actual suspend fun reviewIssue(issue: Task) {
+    while (true) try {
+        // Filter by commit_type (IndexEvent.Steer for inputs; AssistantMessage.Final for cited receipts)
+        // or targeted kodex agent sql; never dump unfiltered commit groups or swallow query errors.
+        // Locate via metadata; read full text whenever comparing content, hashes or writing back.
+        val events = `Batch checks for this root and card only: first delivery, owner, designer, ask and move
+            receipts. Read ordered IndexEvent.Steer inputs (UserMessage, AskUserAnswered, user_note and
+            unconsumed recorded inputs) and exact cited receipts by agent, commit/part index, author and version`(issue)
+        // Wait for the scheduler's short flock. In a Git checkout use .git/kanban-locks/<filename without .md>.lock
+        // for exclusion only. Never write state into the lock, replace it or search other cards for a template.
+        val current = issue.withFlock {
+            `Locate the stable filename in the five phases. Require a unique card and my binding across revisions.
+                On first claim require the exact handoff version and unique matching first receipt; write my root ID,
+                handoff version and solver receipt on the original card and read it back. Bind the saved
+                plan to that metadata-only change. Stop on conflict.
+                Preserve edits; associate each input once with its original question
+                and revision. Later objections suspend approval; a superseded question cannot authorize a new draft.
+                Keep refusals and holds until explicitly superseded:
+                distinguish pausing the review from confirming a route but withholding enqueue.
+                Recover each unfinished move by receipt, not by whether an answer was saved`(issue, events)
+        }
+        if (current.confirmedEnqueue || current.explicitFinalClosure) return archiveOwnReview(issue)
+        if (current.reviewDeclinedOrDeferred || current.moveUncertain || current.phase !in setOf(Phase.Discussion, Phase.Planning))
+            return syncBoardChanges(issue)
+        // A design may predate this workflow or be a user revision. Never fall back to the opening question.
+        val step = when {
+            current.hasMatchingDesignResult ->
+                issue.applyPlan(`Consume the original designer's settled result or gap for the latest inputs`(current))
+            current.hasUnsentUserRevision -> {
+                `Forward only the missing feedback, snapshot and grants to the recorded Astra designer
+                    via kodex agent submit. Request planRevision on the revised scope; reuse any original
+                    seats for affected claims. Have the designer submit its result back to this root
+                    if outside its child tree. Include user choices requiring a different design.
+                    Recover by input IDs before sending; never replace a missing receipt with another agent`(current)
+                return
+            }
+            current.designOutstanding ->
+                return `Resume collection by assignment receipt. If delivery failed, recover only the
+                    missing result from the same designer; do not restart review or ask from stale text`(current)
+            current.hasNewAnswer || current.hasUnfinishedMove ->
+                issue.applyPlan(`Match an exact prepared action. Notes and ambiguity are not approval.
+                    Confirming the route alone grants no enqueue authority`(current))
+            current.unchangedPendingQuestion || current.pausedAfterPlanning -> return
+            else -> `Load only the remaining decision from the current complete settled version and
+                applied receipts. After route confirmation only missing approval can remain`(current)
+        }
+        if (step.enqueued) {
+            if (!`Confirm authorized move by stable filename and receipt, including later phases`(issue)) return syncBoardChanges(issue)
+            return archiveOwnReview(issue)
+        }
+        syncBoardChanges(issue)
+        if (step.blocked || !step.complete || step.questions.isEmpty()) return
+        issue.withCurrentDraft { `Require this version still lacks the named decision or authority before presenting`(issue, step) }
+        // Create durably (no `--wait` in Kodex CLI) so the ask and ask_id survive disconnects.
+        // On a lost receipt or CLI disconnect, check `kodex ask get <ASK-ID>`, `kodex ask list --agent <own root>` and Steer answers first.
+        val ask = `Recover by purpose, revision and ask ID. Reuse a pending route question if its choices
+            and consequences are unchanged; stop if an ask outcome stays unknown. Re-ask once durably for the
+            same settled version only when an identified ask is confirmed withdrawn (ASK_UNAVAILABLE and absent
+            from ask list with no Steer answer; never on lookup failure), noting its ID; never transfer approval
+            to a changed plan. If replacing an obsolete ask, withdraw it where supported or identify its ID as
+            obsolete in the replacement. Never answer for the user. Only for a missing decision, show Astra's
+            recommendation, ask once and retain the ID and revision`(step) {
+            askUser(step.questions)
+        }
+        if (!ask.answered) return // Resume on reply; no second wait or duplicate question.
+        // An immediate answer takes the same recovery path as a later message.
+    } catch (_: ReviewOutdated) {
+        `Invalidate stale actions. Keep the binding; report changed premises to the original planning owner
+            for revalidation, never transfer approval or ask the user to repair a technical gap`(issue)
+        return
+    }
+}
+
+// One move path. Before handoff only the mandated Planner writes; after handoff only the bound root writes.
+// A design receipt is not authority. No Worker, implementation or automatic Git grant.
+internal fun Task.applyPlan(revision: Proposal) = withCurrentDraft {
+    val step = `Require the mandated unbound Planner with no reserved handoff or the bound dialogue root.
+        Check base revision, author, inputs and current authority. Save changed text, designer ID,
+        fast-path or review receipts and prepared actions on the original card. Consume each input once.
+        Persist any unfinished move or handoff before changing phase; resume only missing effects`(this, revision)
+    if (step.blocked || !step.complete || step.noAction) return@withCurrentDraft step.withoutAction()
+    `Require the original Astra designer's result for this exact text, scope and premises. Accept only
+        its explicit fast-path receipt or both settled review receipts for that version. Never reclassify here`(this, step)
+    if (step.routeConfirmed) {
+        `Enter or resume Planning unchanged under the recorded route grant. Preserve separate holds`(this, step)
+        if (step.enqueueOnHold) return@withCurrentDraft step.withoutAction()
+        if (step.hasEnqueueAuthority) {
+            `Recheck sole writer, Planning, exact settled version and project admission gates. Stop on new
+                input, a hold, unresolved decision or planning blocker. Where project policy requires a
+                separate release, verify the consumer will respect it before enqueue. Require explicit
+                approval of this version or the designer's direct-entry proof under the current board grant.
+                Record source, version and reason or stop`(this, step)
+            moveTo(Phase.Executable)
+            return@withCurrentDraft `Record the move receipt; finish reference repairs`(this, step)
+        }
+    }
+    `Return only the outstanding user decision: route in Discussion or approval in Planning.
+        Save the current question and actions against the resulting version`(this, step)
+}
+
+// No child calls, waits, investigation or Git under lock. Only mechanically equivalent link moves preserve receipts.
+internal fun <T> Task.withCurrentDraft(action: () -> T): T = withFlock {
+    `Reload the unique card by board and stable filename; stop on conflicting binding, ownership or stage`(this)
+    if (`New input, changed premises or a different grant`(this)) throw ReviewOutdated()
+    if (`Only phase links changed; identical targets and remaining content`(this))
+        `Rebind receipts to the equivalent revision`(this)
+    else if (`Draft differs from expected`(this)) throw ReviewOutdated()
+    `Run action and track resulting revision`(action)
+}
+
+// A stopped turn, pending question, revision, evidence wait or failed move is not a finished review.
+private fun archiveOwnReview(issue: Task) {
+    `Verify I am the dedicated bound review root, not the scheduler; no outstanding work or unanswered decision`(issue)
+    `Require recorded final closure or confirmed authorized enqueue (including Active or Done); finish reference repairs and release locks`(issue)
+    syncBoardChanges(issue) // Leave any later Worker move to its owner.
+    // Archive the Session, never delete it or advance the card further. On recovery retry only missing cleanup.
+    sh("kodex session archive --agent \"\$KODEX_AGENT_ID\"")
+    `Verify my root ID and archived lifecycle from receipt or agent status; report unresolved failure`()
+}
+```

@@ -34,6 +34,8 @@ expect fun reviewTarget(repository: Path, target: ReviewTarget, firstSeat: Agent
 
 // actual: planner.md
 expect suspend fun advanceDiscussions(board: Path, watch: Boolean = false)
+
+// actual: review.md
 // Bound decision dialogue only.
 expect suspend fun reviewIssue(issue: Task)
 
