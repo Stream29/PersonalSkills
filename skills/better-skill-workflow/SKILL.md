@@ -32,7 +32,12 @@ actual fun reviewExecutionCost(history: History): List<Finding> {
     `Match required facts and rules to the context actually delivered before each decision.
         Identify redundant loads and missing prerequisites; distinguish visible but ignored guidance`(decisions)
     `Check whether permission wording caused skipped work or needless requests for approval`(decisions)
-    `Check split calls, repeated reads, oversized returns and avoidable scripts`(decisions)
+    // Determine the actual owner before loading owner-specific context. Do not force-merge necessary
+    // boundaries (e.g. explicit judgment/approval, real external waits, recovery, independent review)
+    // or treat call counts or truncation alone as inefficiency.
+    `Check calls split across turns when one terminal suffices, oversized returns filterable or
+        summarizable in-tool, repeated reads or pointless polling, wrong project tool entrypoints
+        causing retries, and avoidable scripts`(decisions)
     // Count parent and child inputs, outputs, coordination and repairs. Use measured usage when
     // available; otherwise cite concrete work added or avoided, not invented token savings.
     return `Show the consequence and a lower-cost path to a correct result preserving permissions,

@@ -33,6 +33,16 @@ actual fun inspectDaily(ledgerHost: String, repoRoot: Path, dbPath: Path) {
     // isn't an omission; a required reviewer needn't propose edits. Trace context per agent through
     // handoffs, tool results and compaction. Fetch bodies or pre-window premises only for specific leads.
     val history = `Connect requests and decisions to tool spans, subagent work, feedback and deliveries`(roots, window)
+    // Spot-check (supplements, never replaces, regular coverage; skip roots without matching calls).
+    // For each eligible root tree (root and subagents) with in-window Work.CompletedTool.* calls,
+    // uniformly sample one regardless of outcome or user feedback (covering successful, complaint-free tasks).
+    // Sort by (agent_id, commit_index, part_index), seed by (window.untilUtc, root) for reproducibility,
+    // reuse collected keys/projections in batch, and merge duplicate evidence. Expand contiguous tool calls
+    // before/after within the same agent and assignment (initially up to 7 including anchor), stopping at
+    // new instructions/replies, end, or compaction; fetch governing premises or later outcomes on demand
+    // instead of hard-truncating. Anchors are leads only: verify execution-time context, feasible
+    // alternatives, and counterexamples; keep existing evidence, dedup, cursor, threshold, and dispatch paths.
+    history.`Add one random tool-call spot-check per eligible root`(roots, window)
     val costs = reviewExecutionCost(history) // missed / needless delegation and missing / redundant context
     // Anchor omissions to a real decision and its consequence. Record the alternative and counterexample.
     // Don't vote on unknown visibility, ignored rules or necessary boundaries. Check what the skill
