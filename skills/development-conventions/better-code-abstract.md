@@ -86,6 +86,7 @@ actual fun convergeAndVerify(change: CodeChange, scope: Scope, codebase: Codebas
     change.`verify change-surface closure across contracts, schemas, docs, consumers, siblings, and code/test convergence`(scope)
 
     // 2. Real-artifact assertions & clean test harnesses:
+    //    Never test concrete business behavior—verify only mathematical model (S, T, P) invariants with minimal independently falsifiable witnesses.
     //    Assert real options, wire payloads, or server-side outcomes passed to dependencies—never tautological test helpers that merely restate internal branches.
     //    Test cross-store interleavings (pause check-to-write, let each side write first, and settle without writing), compare receipts against durable effects even on error, and exercise earliest expiry/trimming boundaries.
     //    Consolidate repeated fake servers into one shared harness with teardown guards and WaitGroup draining;
