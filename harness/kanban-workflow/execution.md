@@ -19,18 +19,24 @@ internal suspend fun executeGoals(mandate: Mandate) {
             val facts = `Reconcile all in-scope work on entry or recovery, then changes. Apply stops and holds.
                 Match saved calls to agents, terminals and results. Unknown effects stay in flight; retry only
                 proven non-starts. Reuse evidence across goals until its premises change. Derive operations
-                from script positions, dependencies and missing proof, including repairs, acceptance and closure`(mandate)
+                from script positions, dependencies, settled contracts and missing proof, including repairs,
+                acceptance and closure`(mandate)
             // allows checks scope, current grants and holds per operation. Capacity counts live work,
             // not Active cards. A receipt enables settlement, not another launch.
             val enabled = facts.operations.filter { op ->
                 (if (op.claim) op.task.isReady() else op.task.phase == Phase.Active && op.owned) &&
-                    op.preconditionsHold && mandate.allows(op) && !op.inFlight
+                    mandate.allows(op)
             }.flatMap { op ->
                 // Keep coordination, receipt handling and acceptance with their owners.
                 if (!op.isExecution) listOf(op)
-                else `Bind executionRunner to each ready unit within this script step, including repairs and
-                    resumes. Preserve dependencies, grants and call identity. Record missing decisions or
-                    unavailable runners as blockers, not local work`(op, executionUnits(op.work), ::executionRunner)
+                else `Expand frontier work into units (including repairs and resumes), separating isolated
+                    implementation from merge, compile and acceptance; preserve each unit's inputs,
+                    dependencies, grants and call identity, and record missing decisions as blockers,
+                    not local work`(op, executionUnits(op.work))
+            }.filter { it.preconditionsHold && mandate.allows(it) && !it.inFlight }.mapNotNull { op ->
+                if (!op.isExecution) op
+                else `Bind executionRunner to this unit; record an unavailable runner as a blocker,
+                    not local work`(op, ::executionRunner)
             }.filter { it.resourcesAvailable }
             val batch = `Select mutually compatible steps without starvation. Compare delivery time saved
                 across goals against context, handoff, integration and rework costs. Prefer finishing over
@@ -57,7 +63,7 @@ internal suspend fun executeGoals(mandate: Mandate) {
             // Contention alone is not progress. Arm before rechecking, including on an empty first scan.
             val wakes = events.`Cover live calls, inputs, dependencies, resource releases, reservations and open intake.
                 Use bounded rechecks for contention without release events. Drop obsolete subscriptions`(facts)
-            if (`Inputs changed or an unreserved step can run now; recheck actual locks and capacity`(facts, wakes)) continue
+            if (`Inputs changed or an unreserved step or unit can run now; recheck actual locks and capacity`(facts, wakes)) continue
             `Report changed deliveries and blockers, including any with no wake source`(facts)
             if (wakes.isEmpty()) return
             `Await any relevant change`(wakes)
