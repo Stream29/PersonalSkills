@@ -2,11 +2,9 @@
 
 ```kotlin
 @file:Import("execution.md")
-@file:Import("~/.agents/skills/ask-user/SKILL.md")
 
-// Watching, grouping or enqueueing does not grant execution, Git, PR or release rights.
 actual suspend fun consumeExecutableQueue(board: Path, watch: Boolean) {
-    val mandate = `Resume the assignment; askUser only for missing scope, limits or delegation.
+    val mandate = `Resume the assigned mandate; report missing scope or delegation to the delegator without stopping unaffected work.
         On first scan include owned or handed-off Active cards and in-scope Executable roots,
         even if blocked. Exclude templates, resource markers and other owners' work.
         For one pass, save these filenames with the assignment; reuse them on recovery.

@@ -2,7 +2,7 @@
 
 ```kotlin
 // Match the assignment, not the next phase. Read just the selected guides and the imports they call.
-// Watching is opt-in. Enqueue does not authorize execution. See delivery.md for Git grants.
+// Watching is opt-in. Planner hands off settled cards; a mandated Worker executes within its delegation. See delivery.md for Git grants.
 
 // actual: cards.md
 // New work, explicit Draft promotion and single-card planning.

@@ -12,7 +12,7 @@ description: Track multi-step work and sync cards with Git. Pipeline roles (Prod
 enum class Phase(val dir: String) {
     Discussion("kanban/discussion/"),
     Planning("kanban/planning/"),
-    Executable("kanban/executable/"),
+    Executable("kanban/executable/"), // Settled revision: no decisions remain for its agreed work; runtime dependencies may still wait.
     Active("kanban/active/"),
     Done("kanban/done/"),
 }

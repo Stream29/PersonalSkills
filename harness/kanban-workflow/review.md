@@ -3,6 +3,7 @@
 ```kotlin
 @file:Import("SKILL.md")
 @file:Import("delivery.md")
+@file:Import("cards.md")
 @file:Import("~/.agents/skills/ask-user/SKILL.md")
 
 // Neon hosts the fixed dialogue. Present settled options,
@@ -48,8 +49,10 @@ actual suspend fun reviewIssue(issue: Task) {
                 return `Resume collection by assignment receipt. If delivery failed, recover only the
                     missing result from the same designer; do not restart review or ask from stale text`(current)
             current.hasNewAnswer || current.hasUnfinishedMove ->
-                issue.applyPlan(`Match an exact prepared action. Notes and ambiguity are not approval.
-                    Confirming the route alone grants no enqueue authority`(current))
+                issue.applyPlan(`Match the exact prepared option, reply and grant for this version. Notes
+                    and ambiguity are not approval; distinguish explicit user enqueue from project direct
+                    entry, and preserve route-only and hold/deferral outcomes. Neither route confirmation
+                    nor plain enqueue covers unapproved special contract changes`(current))
             current.unchangedPendingQuestion || current.pausedAfterPlanning -> return
             else -> `Load only the remaining decision from the current complete settled version and
                 applied receipts. After route confirmation only missing approval can remain`(current)
@@ -59,6 +62,8 @@ actual suspend fun reviewIssue(issue: Task) {
             return archiveOwnReview(issue)
         }
         syncBoardChanges(issue)
+        if (step.technicalGap != null)
+            return `Outside lock, continue step.technicalGap with the original planning owner`(issue, step)
         if (step.blocked || !step.complete || step.questions.isEmpty()) return
         issue.withCurrentDraft { `Require this version still lacks the named decision or authority before presenting`(issue, step) }
         // Create durably (no `--wait` in Kodex CLI) so the ask and ask_id survive disconnects.
@@ -81,8 +86,8 @@ actual suspend fun reviewIssue(issue: Task) {
     }
 }
 
-// One move path. Before handoff only the mandated Planner writes; after handoff only the bound root writes.
-// A design receipt is not authority. No Worker, implementation or automatic Git grant.
+// Uses cards.md enqueueSettled as the sole Executable move path. Before handoff only the mandated Planner writes; after handoff only the bound root writes.
+// A design receipt is not enqueue authority.
 internal fun Task.applyPlan(revision: Proposal) = withCurrentDraft {
     val step = `Require the mandated unbound Planner with no reserved handoff or the bound dialogue root.
         Check base revision, author, inputs and current authority. Save changed text, designer ID,
@@ -95,16 +100,17 @@ internal fun Task.applyPlan(revision: Proposal) = withCurrentDraft {
         `Enter or resume Planning unchanged under the recorded route grant. Preserve separate holds`(this, step)
         if (step.enqueueOnHold) return@withCurrentDraft step.withoutAction()
         if (step.hasEnqueueAuthority) {
-            `Recheck sole writer, Planning, exact settled version and project admission gates. Stop on new
-                input, a hold, unresolved decision or planning blocker. Where project policy requires a
-                separate release, verify the consumer will respect it before enqueue. Require explicit
-                approval of this version or the designer's direct-entry proof under the current board grant.
-                Record source, version and reason or stop`(this, step)
-            moveTo(Phase.Executable)
-            return@withCurrentDraft `Record the move receipt; finish reference repairs`(this, step)
+            `Save with this revision the same-version enqueue basis, special decisions, sources and preserved limits; never frame Planner stopping here as a ban`(this, step)
+            val gap = enqueueSettled(step.version)
+                ?: return@withCurrentDraft `Finish reference repairs and return enqueued receipt`(this, step)
+            return@withCurrentDraft `Classify gap without external calls: held or declined returns
+                withoutAction; technical gaps are recorded and returned as step.technicalGap for the
+                original planning owner outside lock; uncovered user decisions keep the planning
+                question/resume path, asking only for missing special approval when enqueue is already granted`(this, step, gap)
         }
     }
-    `Return only the outstanding user decision: route in Discussion or approval in Planning.
+    `Return only the outstanding user decision: route, required special approval or enqueue approval,
+        distinguishing explicit user enqueue from project direct entry, route-only and hold/deferral.
         Save the current question and actions against the resulting version`(this, step)
 }
 

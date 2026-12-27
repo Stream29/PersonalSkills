@@ -9,7 +9,7 @@ actual fun selectPipelineEntries(work: Work): List<Pair<Path, String>> {
         Keep filters, grants, review gates and delivery policies with the project`(work)
     return `Select the guide path and function from operations.md for each assignment, not the next
         phase. Preserve the caller's choice of target. Watching is opt-in; pause beats a wake.
-        Neither planning nor enqueueing authorizes execution`(roles)
+        Planner hands off settled cards; a mandated Worker executes within its delegation`(roles)
 }
 
 // A launch, schedule or restart names ~/.agents/skills/kanban-workflow/<file>, function, workspace,

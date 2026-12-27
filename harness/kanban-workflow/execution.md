@@ -14,13 +14,19 @@ actual fun Task.isReady(): Boolean = phase == Phase.Executable && dependencies.a
 // Minimize sum w * (delivery - entry); user priorities set w, equal by default.
 // Splitting cards, launching agents and collecting receipts do not reduce the backlog.
 internal suspend fun executeGoals(mandate: Mandate) {
+    // Execute and run isolated acceptance from the delegation and settled plan; reuse sourced decisions
+    // without re-asking or designing. Prior "planner stops at enqueue" notes do not block mandated runs;
+    // honor real pauses, limits and project grouping.
     `Arm requested intake before scanning; rearm on wake. Release only owned subscriptions on exit`(mandate).use { events ->
         while (true) {
             val facts = `Reconcile all in-scope work on entry or recovery, then changes. Apply stops and holds.
                 Match saved calls to agents, terminals and results. Unknown effects stay in flight; retry only
                 proven non-starts. Reuse evidence across goals until its premises change. Derive operations
                 from script positions, dependencies, settled contracts and missing proof, including repairs,
-                acceptance and closure`(mandate)
+                acceptance and closure. Before executionUnits, block claiming an Executable card with a legacy
+                unresolved gap and return it to planning by filename, version and receipt; in Active, pause
+                only affected steps, keep calls and outputs, and record the gap for the planning owner without
+                moving, replanning or re-asking (approved contract changes and runtime waits are not gaps)`(mandate)
             // allows checks scope, current grants and holds per operation. Capacity counts live work,
             // not Active cards. A receipt enables settlement, not another launch.
             val enabled = facts.operations.filter { op ->
@@ -28,11 +34,11 @@ internal suspend fun executeGoals(mandate: Mandate) {
                     mandate.allows(op)
             }.flatMap { op ->
                 // Keep coordination, receipt handling and acceptance with their owners.
+                // Split only settled work; never call executionUnits to reopen design.
                 if (!op.isExecution) listOf(op)
-                else `Expand frontier work into units (including repairs and resumes), separating isolated
-                    implementation from merge, compile and acceptance; preserve each unit's inputs,
-                    dependencies, grants and call identity, and record missing decisions as blockers,
-                    not local work`(op, executionUnits(op.work))
+                else `Expand settled frontier work into units (including repairs and resumes), separating
+                    isolated implementation from merge, compile and acceptance; preserve each unit's inputs,
+                    dependencies, grants and call identity`(op, executionUnits(op.work))
             }.filter { it.preconditionsHold && mandate.allows(it) && !it.inFlight }.mapNotNull { op ->
                 if (!op.isExecution) op
                 else `Bind executionRunner to this unit; record an unavailable runner as a blocker,

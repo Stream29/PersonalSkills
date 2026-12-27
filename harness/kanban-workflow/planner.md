@@ -11,26 +11,48 @@ actual suspend fun advanceDiscussions(board: Path, watch: Boolean) = supervisorS
     if (`Planner paused by its owner`(board)) return@supervisorScope `Release only our listener; preserve handoffs`(board)
     if (watch) armDiscussionWatcher(board)
     val batch = `Claim eligible Discussion cards within the current mandate. Resume only our own unfinished
-        moves and handoffs by receipt, even after reaching Planning; never sweep the Planning queue. Revisit dependencies when
-        their source gains a result, changes owner or plan, withdraws it or delivers, even if this card is untouched`(board)
+        moves and handoffs by receipt, even after reaching Planning; never sweep the Planning queue.
+        Accept explicitly returned cards by stable filename and receipt only (never sweep Executable or
+        Active), keeping any existing single-owner binding. Revisit dependencies when their source gains
+        a result, changes owner or plan, withdraws it or delivers, even if this card is untouched`(board)
     `Before dispatch, share related evidence and existing plan revisions by the rule they affect.
         Assign known common work once: prefer its current owner, otherwise one eligible stable filename.
         Give peers their distinct cases to check. A shared file or topic alone proves no overlap`(batch)
     for (issue in batch) {
-        launch { planIssue(issue) }
+        launch {
+            val returnedGap = `Explicit Worker return matching filename, version and receipt`(issue)
+            if (returnedGap != null) {
+                if (issue.phase == Phase.Executable) issue.withFlock {
+                    if (`Unique card is still Executable, unstarted, safe return, matching sole writer and version, with no in-flight or unknown effects`(issue, returnedGap)) {
+                        `Record new gap as planning input in Task State`(issue, returnedGap)
+                        issue.moveTo(Phase.Planning)
+                    }
+                }
+                if (issue.phase in setOf(Phase.Executable, Phase.Active))
+                    return@launch `Keep block and original owner; for Active send only the new decision to the original planning owner and return the same-version receipt to Worker without redispatch`(issue, returnedGap)
+            }
+            planIssue(issue, returnedGap)
+        }
     }
 }
 
 // Reconcile by board + stable filename, revision and receipts. Skip empty cards, templates,
 // other owners, deferrals and unchanged waits. Never wait for a user's reply in the queue session.
-private suspend fun planIssue(issue: Task) {
-    // A delivered first message counts even before the recipient records its binding.
-    if (`Bound, delivered, conflicting owner or uncertain creation`(issue))
+private suspend fun planIssue(issue: Task, returnedGap: String? = null) {
+    // Route an explicit return before old-binding checks; historical bindings and move receipts never
+    // short-circuit it or reuse a pre-gap draft. Active work or unclear ownership stays with its owner.
+    if (returnedGap == null && `Bound, delivered, conflicting owner or uncertain creation`(issue))
         return `Reconcile original receipts only; never take back the card or create a replacement`(issue)
-    val step = `Resume a reserved handoff without reapplying the plan`(issue)
+    if (returnedGap != null && `An active binding or unclear ownership remains`(issue))
+        return `Hand returnedGap only to the original owner without taking back the card`(issue, returnedGap)
+    val step = if (returnedGap != null)
+        issue.applyPlan(designIssue(issue)) // Reuse prior design and normal admission with the new gap input.
+    else `Resume a reserved handoff without reapplying the plan`(issue)
         ?: issue.applyPlan(`Recover our matching planRevision result or unfinished move`(issue) ?: designIssue(issue))
     syncBoardChanges(issue)
     if (step.enqueued) return `Verify the authorized move by filename and receipt, including later phases`(issue)
+    if (step.technicalGap != null)
+        return `Outside lock, continue step.technicalGap with the original planning owner`(issue, step)
     if (step.blocked || !step.complete || step.questions.isEmpty()) return
 
     // No technical work remains. Only the user's decision blocks the settled plan.
@@ -44,7 +66,7 @@ private suspend fun planIssue(issue: Task) {
         evidence, receipts, exact question, recommendation, consequences, prepared actions, grants and overrides with sources, lock path
         and original designer contact. Present it on arrival with a durable ask (never prescribe --wait);
         do not commission another design or review.
-        Stop at enqueue; self-archive only after confirmed enqueue or explicit final closure`(delivery, step)
+        End this review at enqueue; self-archive only after confirmed enqueue or explicit final closure`(delivery, step)
     require(work.isFixedDialogue())
     val session = delivery.originalRoot ?: spawnSession(targetEnv = issue.environment, work = work)
     `Verify root, workspace, model, author and unique first message. Only on confirmed nondelivery
@@ -162,12 +184,14 @@ private suspend fun planRevision(issue: Task, priorDraft: Proposal): Proposal {
             matching receipts and resolved findings`(review)
             ?: return `Return the latest draft, receipts, gap and next step without an action`(review)
     }
-    // Both paths have the same decision and authorization gates. Execution dependencies gate Active only.
-    val choice = `What would the user have to give up or newly accept that their decisions do not settle?
-        Name the affected consumer and consequence: lost capability, incompatible promise, material cost,
-        irreversible risk or an explicitly reserved change (including frozen semantics).
+    // Both paths have the same decision and authorization gates. Unresolved items block enqueue;
+    // unfinished execution dependencies gate Active only.
+    val choice = `Across this version and its subtasks, what technical facts, product choices or
+        project-required explicit approvals (including frozen-contract changes) remain unsettled by
+        existing decisions? Name the affected consumer and consequence: lost capability, incompatible
+        promise, material cost, irreversible risk or an explicitly reserved change.
         Correct conflicts with known requirements instead of offering them again. No hypothetical vetoes.
-        Missing technical facts are gaps, not choices. History guides design, never grants permission`(issue, plan)
+        Missing technical facts are gaps, not choices. Reuse valid original approvals for this exact version; history alone grants nothing new`(issue, plan)
     if (plan.hasTechnicalBlockers || choice.needsEvidence || (!plan.readyForPlanning && !choice.requiresUser))
         return `Return the planning gap and next step without an action`(plan)
     val askRoute = choice.requiresUser || (issue.phase == Phase.Discussion && !issue.routeConfirmedByMandateOrReply(plan))
@@ -179,12 +203,13 @@ private suspend fun planRevision(issue: Task, priorDraft: Proposal): Proposal {
         bounded effects and why additions are necessary. A shared derivation replacing copies can qualify
         even across public APIs or modules. Neither line count nor reviewer count decides.
         Exclude contrary instructions, required individual approval and unapproved frozen changes`(issue, plan)
-    // Route alone is not enqueue approval. Recheck independent authority after a reply or revision.
+    // Route or plain enqueue alone never covers missing special approvals. Recheck authority after a reply or revision.
     return `Return final text, receipts, route, holds and authority with its source, version and reason.
-        No question when covered. Otherwise ask only for the missing decision or permission, naming
-        the concrete consequence. For a complete settled option offer route plus explicit enqueue in
-        one answer, not two prompts. Distinguish route only, revision and deferral. Never ask for held
-        or already granted approval`(issue, plan, choice, askRoute, complete, direct)
+        Leave no question when every required decision, approval and enqueue basis is covered. Otherwise
+        do not enqueue: ask once for the missing items on this complete settled option, naming each
+        concrete consequence and bundling any required choice or special approval with explicit enqueue
+        for the same version. Distinguish route only, revision and deferral. Never ask for held or
+        already-granted approval, or pre-request Git or production grants outside the agreed delivery`(issue, plan, choice, askRoute, complete, direct)
 }
 
 // Designated Planner only. On this watcher's READY exit or a recovery wake, re-enter
