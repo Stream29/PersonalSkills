@@ -65,10 +65,8 @@ actual fun reviewTarget(repository: Path, target: ReviewTarget): Review {
             is correct? Preserve observable distinctions. Compare histories needing different answers,
             other writers, cleanup, deadlines and significant same-branch waste. Check guards and dynamic
             callers. Require exact file:line evidence for reachable errors or material savings`(focus)
-        // Spawn missing seats in parallel via kodex agent spawn; await fresh completion_event_ids via await_event.
         // For later rounds compact high-context reviewers (kodex agent compact --agent ID --resume false)
-        // before kodex agent submit. Use current_stop_event_id for ACP and mailbox completions, not stale
-        // first-turn events. Confirm idle via kodex agent status; Responses awaits advance turn_clock.
+        // before kodex agent submit.
         `Inline agent-preference.crossCheck with this pair. Share no verdict before both independent
             passes; challenge shared, one-sided and disputed claims against source. No Producer substitution`(brief, prior, reviewers)
     }

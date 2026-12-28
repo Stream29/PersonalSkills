@@ -139,6 +139,12 @@ actual fun crossCheck(subject: Subject, prior: Review?): Review {
     var known = prior?.stillValidFacts(subject) ?: subject.establishedFacts
     // Keep partial findings private. Finish both independent passes on the same inputs before sharing findings.
     // On revision use the same pair for affected claims and open disputes; never reissue accepted work.
+    // After dispatch, finish independent local checks before waiting; use the caller's event-wait tool, not status
+    // or task polling. New spawns return fresh `completion_event_id`s. Follow-up `submit` returns only acceptance:
+    // the same `completion_event_id` can still expose an earlier completion (including `compact --resume false`)
+    // until the new turn starts (`turn_clock` advances), and `stopped:<turn>` signals only a turn stop (e.g. a
+    // parked wait), not review completion. On new mail, disconnect, or timeout, reconcile remaining seats without
+    // respawning and resume waiting only for unfinished IDs. Read and judge each result against this assignment.
     var round = `Collect or resume the matching round, reconciling receipts before submit`(pair, subject, prior)
     while (true) {
         if (round.missingReviewer) return `Report and return incomplete review with receipts and missing seat`(current, pair, round, known)
