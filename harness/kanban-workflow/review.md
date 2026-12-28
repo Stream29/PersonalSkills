@@ -80,15 +80,20 @@ internal suspend fun Task.askPlanDecision(questions: List<Question>): Boolean {
     this.withCurrentDraft { `Require this version still lacks the named decision or authority before presenting`(this, questions) }
     // Create durably (no `--wait` in Kodex CLI) so the ask and ask_id survive disconnects.
     // Associate the durable ask and its answer with this root, its original question, the revision and the original card.
-    // On a lost receipt or CLI disconnect, check `kodex ask get <ASK-ID>`, `kodex ask list --agent <own root>` and Steer answers first.
-    val ask = `Recover by purpose, revision and ask ID. Reuse the matching pending question for a route,
-        special approval or enqueue only for the same card, revision, choices and consequences;
-        stop if an ask outcome stays unknown. Re-ask once durably for the
-        same settled version only when an identified ask is confirmed withdrawn (ASK_UNAVAILABLE and absent
-        from ask list with no Steer answer; never on lookup failure), noting its ID; never transfer approval
-        to a changed plan. If replacing an obsolete ask, withdraw it where supported or identify its ID as
-        obsolete in the replacement. Never answer for the user. Only for a missing decision, show Astra's
-        recommendation, ask once and retain the ID and revision`(this, questions) {
+    // Parse all Kodex CLI ask receipts per `ask-user/SKILL.md` (single source of truth).
+    // On a lost receipt or CLI disconnect, check `kodex ask get <ASK-ID>` or `kodex ask list --agent <own root>`
+    // and Steer answers first.
+    val ask = `Recover by purpose, this root, ask ID, card, revision, original choices and Steer inputs.
+        Reuse a matching pending question for a route, special approval or enqueue only for the same card,
+        revision, choices and consequences; consume an existing answer; stop if an ask outcome stays unknown.
+        Re-ask once durably for the same unchanged settled version only when an identified ask is confirmed
+        withdrawn (legacy ask get or native ask wait returning exact ASK_UNAVAILABLE, or new ask get exiting 1
+        with a valid ok:false envelope where error.code == "ask_unavailable" and outcome == "rejected") AND a
+        successful complete self-list (kodex ask list --agent <own root>) confirms absence with no Steer answer,
+        noting the old ID; never re-ask on lookup failure or an empty list alone. Never transfer approval to a
+        changed plan. If replacing an obsolete ask, withdraw it where supported or identify its ID as obsolete
+        in the replacement. Never answer for the user. Only for a missing decision, show Astra's recommendation,
+        ask once and retain the ID and revision`(this, questions) {
         askUser(questions)
     }
     return ask.answered
@@ -139,6 +144,6 @@ private fun archiveOwnReview(issue: Task) {
     syncBoardChanges(issue) // Leave any later Worker move to its owner.
     // Archive the Session, never delete it or advance the card further. On recovery retry only missing cleanup.
     sh("kodex session archive --agent \"\$KODEX_AGENT_ID\"")
-    `Verify my root ID and archived lifecycle from receipt or agent status; report unresolved failure`()
+    `Verify session archive receipt has result.root_agent_id matching this root and result.lifecycle object with type == "archived" (per ask-user/SKILL.md; legacy null opposite-branch tolerance applies only to legacy receipts); if the receipt is missing or outcome is unknown, query the same root via kodex agent status first (check result.agent_id matching this root — no root_agent_id — result.session_type == "Root.Archived", and result.lifecycle.type == "archived") and never replay session archive; report unresolved failure`()
 }
 ```

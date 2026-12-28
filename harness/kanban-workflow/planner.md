@@ -264,7 +264,7 @@ private suspend fun planRevision(issue: Task, priorDraft: Proposal): Proposal {
 }
 
 // Designated Planner only. On this watcher's READY exit or a recovery wake, re-enter
-// advanceDiscussions(board, watch = true) in the same session. Ignore unrelated terminal exits.
+// advanceDiscussions(board, watch = true) in the same session. Ignore unrelated terminal/script exits.
 private suspend fun armDiscussionWatcher(board: Path) {
     // Native notifications on macOS, Linux and Windows (Windows not yet tested on a live host).
     // Python standard library only. Expand the path on the executing host.
@@ -273,16 +273,28 @@ private suspend fun armDiscussionWatcher(board: Path) {
     val cmd = `Run uv run --no-project python -B -u SCRIPT . with the expanded script path quoted for
         the target shell. Prefix exec only on POSIX shells. Keep the watcher in the foreground`(script)
     do {
-        val terminal = `Reuse the running terminal by owner, environment, cwd, command and launch receipt
-            via kodex terminal list. Keep a verified ARMED listener through a script move until it exits.
-            Only confirmed absence allows a new start`(root, cmd)
-            ?: spawn_terminal(cmd, workdir = root, timeout = 2, notify_on_exit = true,
-                name = "Planner: Discussion 新卡；退出时重读 kanban-workflow/planner.md，先续监听再按原授权推进")
-        // Inspect initial output or kodex terminal read. Resolve unknown starts by ref, never spawn twice.
-        val state = `Check terminal lifecycle and ARMED / READY`(terminal)
-        if (state.failed) return `Report once; still scan this pass and defer rearming to recovery`(terminal)
+        // Pick the launch tool strictly from this turn's declared schema (omit shell/interpreter to keep defaults):
+        // legacy spawn_terminal(cmd = cmd, ...) -> terminal_id; new spawn_script(script = cmd, ...) -> run_id.
+        // Pick read-only CLI lookup separately from the exact command column before TAB in `kodex tool list`
+        // by matching the complete triplet (reject missing, corrupt, duplicate or mixed generations; never use
+        // `kodex script list` to list runs):
+        // legacy triplet `kodex terminal spawn` / `kodex terminal list` / `kodex terminal read` (`list` top-level array);
+        // new triplet `kodex script spawn` / `kodex script runs` / `kodex script read` (`runs` strict ok:true `result.items`, `read` non-follow raw text).
+        // Do not start if the launch tool is missing, conflicting, or disagrees with the confirmed CLI catalog.
+        val watch = `Uniquely match any running watcher by owner, environment, cwd, command/script, launch receipt
+            and ref via the confirmed read-only CLI catalog. Keep a verified alive ARMED listener across a script
+            move or upgrade until it exits; do not replace it. Start only on confirmed absence of both in-flight
+            starts and alive instances`(root, cmd)
+            ?: `Launch once via the declared tool keeping default interpreter (omit shell/interpreter),
+                workdir = root, timeout = 2, notify_on_exit = true,
+                name = "Planner: Discussion 新卡；退出时重读 kanban-workflow/planner.md，先续监听再按原授权推进"`(root, cmd)
+        // Inspect initial output or non-follow `kodex terminal read` / `kodex script read` (raw text).
+        // On timeout, missing receipt or unknown start, resolve by the original ref first — never spawn twice.
+        val state = `Check run lifecycle and ARMED / READY`(watch)
+        if (state.failed) return `Report once; still scan this pass and defer rearming to recovery`(watch)
     } while (state.ready) // An arrival during startup consumed the one-shot watch. Rearm before scanning.
-    // While awaiting other work include terminal.exited_event_id in await_event with a positive timeout.
+    // While awaiting other work include the original receipt's exact exited_event_id verbatim (do not rewrite
+    // legacy keys) in await_event with a positive timeout.
     // Otherwise notify_on_exit wakes this session. On explicit stop release only our watcher; do not rearm.
 }
 ```
