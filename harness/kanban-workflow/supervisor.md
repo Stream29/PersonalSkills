@@ -1,6 +1,8 @@
 # Kanban Supervisor
 
 ```kotlin
+@file:Import("~/.agents/skills/agent-preference/SKILL.md")
+
 // Observe only explicitly enabled roles. No card edits, --ack, --reconcile, restarts, schedule
 // changes, repairs or work dispatch. Unverified end to end: automatic exception handoff.
 actual fun supervisePipeline(board: Path) {
@@ -26,12 +28,11 @@ actual fun supervisePipeline(board: Path) {
     if (issues.isEmpty()) return
     if (!targets.mayOpenReview) return `Report the new issues here without taking action`(issues)
     // Reconcile any previous intent first. An ambiguous receipt is not permission to retry.
-    `Combine new issues in at most one authorized independent review. Resolve an online agy profile
-        for the workspace with kodex acp client list; if unavailable report the gap, no fallback.
-        Use kodex session spawn with --cwd, --acp-client, --acp-config model=gemini-4-neon,
-        --acp-config thought_level=high and the complete first --message.
-        Include sanitized evidence, impact, recommendation and the decision needed. Instruct the root
-        to present them and wait for the user; self-archive only after explicit closure and no pending work.
-        Verify root, model and first delivery; retain the receipt. The user owns follow-up`(issues, board)
+    val work = `Combine new issues into at most one authorized independent user review in the board workspace,
+        with the complete unique first message: sanitized evidence, impact, recommendation and the decision needed.
+        Instruct the root to present them and wait for the user; self-archive only after explicit closure and no pending work`(issues, board)
+    val session = spawnSession(targetEnv = `Target environment for board workspace`(board), work = work)
+    `Verify root, workspace, model, author and unique first delivery; retain the creation and submission receipts.
+        On an uncertain outcome, reconcile instead of retrying. The user owns follow-up`(session, work.message)
 }
 ```

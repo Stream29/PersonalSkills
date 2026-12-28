@@ -70,17 +70,24 @@ actual fun inspectDaily(ledgerHost: String, repoRoot: Path, dbPath: Path) {
     // manual_repeat: ≥3 roots across ≥2 Shanghai days, ≥2 distinct roots with verified finished artifacts.
     val pick = `Rank qualifying causes and confirm the strongest still holds against live rules and counters`(dbPath, repoRoot) ?: return
 
-    // No Astra fallback. Use the online agy profile ID for environment_name == ledgerHost.
-    val agyId = `Resolve via kodex acp client list`(ledgerHost) ?: return
+    // Resolve a usable provider for ledgerHost using agent-preference's default Astra (reasoningEffort = "high")
+    // rule before reserving (primary first; fallback only if primary is confirmed unavailable). Stop if unresolved.
+    val runner = `Resolve default Astra with reasoningEffort = "high" for ledgerHost via agent-preference`(ledgerHost, astra) ?: return
     // BEGIN IMMEDIATE: recheck cursor.until_utc = T, eligibility and no unresolved intent globally.
     // INSERT dispatch with this intent_id, candidate_key, Shanghai local_day and phase=reserved.
     // Commit before spawn. On conflict stop; never replace a row or generate another ID.
     val intent = `Reserve once in SQLite`(dbPath, pick, window.untilUtc, intentId) ?: return
-    // kodex session spawn --cwd <ledgerHost>:<repoRoot> --acp-client <agyId> --acp-config model=gemini-4-neon --acp-config thought_level=high
-    // Put exact intent ID in --name and --message. Include candidate key, root/commit pointers,
-    // counters and instruction to read ~/.agents/skills/better-skill-workflow/skill-scan.md
-    // and call reviewCandidate(intentId, dbPath).
-    val receipt = `Spawn one independent Neon review root`(intent, agyId, ledgerHost, repoRoot, dbPath, pick)
+    // Put exact intent ID in --name and --message for workspace <ledgerHost>:<repoRoot>.
+    // Include candidate key, root/commit pointers, counters, verification instruction to read
+    // ~/.agents/skills/better-skill-workflow/skill-scan.md and call reviewCandidate(intentId, dbPath),
+    // and to self-archive only after closure with no pending work.
+    val work = `Prepare one independent review root carrying runner, workspace, name and message`(
+        intent, runner, ledgerHost, repoRoot, dbPath, pick
+    )
+    // Pass the pre-resolved runner so spawnSession creates the root once without re-resolving or switching on uncertainty.
+    val receipt = `Run spawnSession once and capture creation/delivery receipt or uncertain outcome` {
+        spawnSession(targetEnv = Environment(ledgerHost), work = work)
+    }
     // On disconnect/uncertainty mark unknown, never retry. Aborted requires proof of noncreation.
     `Update only this unbound reservation: open with session_id, unknown, or aborted`(intent, receipt, dbPath)
 }

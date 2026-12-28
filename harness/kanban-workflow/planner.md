@@ -138,7 +138,7 @@ private suspend fun planRevision(issue: Task, priorDraft: Proposal): Proposal {
         work; apply solve to missing or changed premises, including a legacy draft scoped only to the symptom.
         Return incorporated input IDs. Never infer approval from feedback`(issue, priorDraft)
     if (proposal.needsEvidence) {
-        val facts = `Resume or assign read-only Neon for the missing facts only; await cited evidence`(neon, proposal)
+        val facts = `Resume or assign read-only Astra for the missing facts only; await cited evidence`(astra, proposal)
         if (!facts.sufficient) return `Return the gap and next step without an action`(proposal, facts)
         `Resolve the affected premises against the evidence`(proposal, facts)
     }

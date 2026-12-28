@@ -79,7 +79,7 @@ actual fun handle(work: Work) {
         return `Execute only this unit and its check. On drift, a missing decision or an unplanned failure,
             stop and return the evidence, completed effects and remainder. Never redesign or re-delegate`(work)
     }
-    // Neon hosts user interaction, including fixed dialogue. A child can only ask its parent.
+    // Astra hosts user interaction by default, including fixed dialogue. A child can only ask its parent.
     if (work.isFixedDialogue()) return `Run the fixed workflow in this root; do not spawn a dialogue relay`(work)
     // The coordinator owns communication, integration and delivery. Assigned reviewers
     // investigate directly without routing their assignment back through this policy.
@@ -95,16 +95,16 @@ actual fun handle(work: Work) {
     if (work.requiresUserInteraction) return `Keep the conversation in this root. Route the substantive
         assignments separately through handle; needing a user decision does not make the host the implementer`(work)
     // Use Kodex only: reuse the matching agent or kodex agent spawn with an explicit runner.
-    val specialist = when {
-        work.isWorkflowPlanning || work.isOpenEndedDesign || work.isUncertainOrBoundaryOnly -> astra
-        work.isExploration -> neon
-        else -> null
-    }
+    val isPlanningOrDesign = work.isWorkflowPlanning || work.isOpenEndedDesign || work.isUncertainOrBoundaryOnly
+    val isPureExploration = work.isExploration && !isPlanningOrDesign
+    val specialist = if (isPlanningOrDesign || isPureExploration) {
+        `Honor the latest explicit runner and effort; otherwise use Astra`(work, astra)
+    } else null
     val execution = if (specialist == null) work else {
         val brief = `Isolate the investigation or design; exclude implementation`(work)
         val result = if (currentAgent.matches(specialist)) executeLocally(brief)
             else `Delegate and await the deliverable, not the receipt`(specialist, brief)
-        val needsReview = if (specialist == neon) {
+        val needsReview = if (isPureExploration) {
             `Independent review was requested or could resolve a dispute that changes the conclusion`(brief, result)
         } else work.isOpenEndedDesign || `Extra review is worthwhile`(result)
         val settled = if (needsReview) crossCheck(result) else result
@@ -175,19 +175,19 @@ actual fun crossCheck(subject: Subject, prior: Review?): Review {
 
 /** Only on explicit request for an independent session. Explicit runner requirements take precedence. */
 actual fun spawnSession(targetEnv: Environment, work: Work?): Session {
-    val agyClientId = `Find online agy ACP profile ID for`(targetEnv, sh("kodex acp client list"))
-    if (agyClientId != null && `agy Neon is available (not confirmed quota-exhausted or out)`(agyClientId)) {
-        return `Run kodex session spawn once with the workspace in --cwd, the ACP flags and any first --message;
-            retain both creation and submission receipts`(
-            targetEnv,
-            acpClient = agyClientId,
-            acpConfig = listOf("model=gemini-4-neon", "thought_level=high"),
-            work = work,
-        )
-    }
-    if (work?.isFixedDialogue() == true || work?.requiresUserInteraction == true)
-        error("Neon unavailable: report the blocked dialogue and preserve its handoff for recovery")
-    // unverified: no past run for environments without an agy profile
-    return `Run kodex session spawn with the same workspace and first message`(targetEnv, astra, work)
+    // Reuse a choice already resolved by the caller (e.g. before reserving an intent); otherwise
+    // honor the caller's explicit runner and effort or default to shared astra with reasoningEffort = "high".
+    // Resolve providers dynamically via the provider rules above (fallback only if primary is confirmed
+    // unavailable). Never guess IDs or switch providers after an uncertain outcome.
+    val choice = `Reuse caller-resolved choice; otherwise honor explicit runner and effort or resolve
+        shared astra with reasoningEffort = "high" for targetEnv via the provider rules above`(targetEnv, astra, work)
+        ?: error("Runner unresolved: report the gap and preserve any handoff or reservation for recovery")
+    // Run kodex session spawn once for an independent root with --cwd, explicit --provider, --model and
+    // --reasoning-effort (or the caller's explicit runner flags), plus optional --name and first --message.
+    // Verify the independent root, workspace, model, author and first-delivery receipts; retain both
+    // creation and submission receipts. On an unknown outcome, reconcile instead of resending or switching.
+    return `Run kodex session spawn once and verify receipts without retrying or switching on uncertainty`(
+        targetEnv, choice, work
+    )
 }
 ```
