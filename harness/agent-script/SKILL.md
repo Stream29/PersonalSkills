@@ -53,7 +53,7 @@ actual data object RedmiK90Max : Device {
     fun connect() = sh("ssh -o BatchMode=yes root@redmi-k90-max")
 }
 
-// File: skills/devices/redmi-k90-max-play-integrity.md (guide-scoped export, not hoisted to SKILL.md)
+// File: DeviceManagement/checklist/redmi-k90-max-play-integrity.md (guide-scoped export, kept in managing project)
 // actual: redmi-k90-max-play-integrity.md
 expect fun RedmiK90Max.updatePlayIntegrityKeybox(refreshPifIfNeeded: Boolean = true)
 
