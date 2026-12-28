@@ -5,9 +5,8 @@
 // Watching is opt-in. Planner hands off settled cards; a mandated Worker executes within its delegation. See delivery.md for Git grants.
 
 // actual: cards.md
-// New work, explicit Draft promotion and single-card planning.
+// New work and explicit Draft promotion.
 expect fun promoteDraftItem(draftFile: Path = Path("kanban/Draft.md"), item: DraftItem): Task
-expect suspend fun planAndEnqueue(task: Task)
 
 // actual: execution.md
 // One assigned card, including recovery. Readiness is not authority.
@@ -31,6 +30,9 @@ expect fun scanNextBehavior(repository: Path, board: Path, history: Path)
 expect fun reviewTarget(repository: Path, target: ReviewTarget): Review
 
 // actual: planner.md
+// Single-topic Planning in this conversation, including replies and revisions.
+expect suspend fun planAndEnqueue(task: Task)
+// Queue Planner only.
 expect suspend fun advanceDiscussions(board: Path, watch: Boolean = false)
 
 // actual: review.md

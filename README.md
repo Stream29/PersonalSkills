@@ -18,7 +18,7 @@ Keep only project-specific skills in the project's `.agents/skills/`. Startup lo
 
 ## Kanban
 
-The single [kanban-workflow](harness/kanban-workflow/SKILL.md) entry defines `Phase` and `Task`. Its [operation index](harness/kanban-workflow/operations.md) maps public signatures to their guides. Use [cards](harness/kanban-workflow/cards.md) for Draft and planning, [execution](harness/kanban-workflow/execution.md) for claiming and running a card, and [delivery](harness/kanban-workflow/delivery.md) for board and Git handoffs.
+The single [kanban-workflow](harness/kanban-workflow/SKILL.md) entry defines `Phase` and `Task`. Its [operation index](harness/kanban-workflow/operations.md) maps public signatures to their guides. Use [cards](harness/kanban-workflow/cards.md) for Draft, [planAndEnqueue](harness/kanban-workflow/planner.md) for single-card Planning, [execution](harness/kanban-workflow/execution.md) for claiming and running a card, and [delivery](harness/kanban-workflow/delivery.md) for board and Git handoffs.
 
 For a [pipeline](harness/kanban-workflow/pipeline.md), select only the requested roles:
 

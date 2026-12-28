@@ -67,25 +67,31 @@ actual suspend fun reviewIssue(issue: Task) {
         if (step.technicalGap != null)
             return `Outside lock, continue step.technicalGap with the original planning owner`(issue, step)
         if (step.blocked || !step.complete || step.questions.isEmpty()) return
-        issue.withCurrentDraft { `Require this version still lacks the named decision or authority before presenting`(issue, step) }
-        // Create durably (no `--wait` in Kodex CLI) so the ask and ask_id survive disconnects.
-        // On a lost receipt or CLI disconnect, check `kodex ask get <ASK-ID>`, `kodex ask list --agent <own root>` and Steer answers first.
-        val ask = `Recover by purpose, revision and ask ID. Reuse a pending route question if its choices
-            and consequences are unchanged; stop if an ask outcome stays unknown. Re-ask once durably for the
-            same settled version only when an identified ask is confirmed withdrawn (ASK_UNAVAILABLE and absent
-            from ask list with no Steer answer; never on lookup failure), noting its ID; never transfer approval
-            to a changed plan. If replacing an obsolete ask, withdraw it where supported or identify its ID as
-            obsolete in the replacement. Never answer for the user. Only for a missing decision, show Astra's
-            recommendation, ask once and retain the ID and revision`(step) {
-            askUser(step.questions)
-        }
-        if (!ask.answered) return // Resume on reply; no second wait or duplicate question.
+        if (!issue.askPlanDecision(step.questions)) return // Resume on reply; no second wait or duplicate question.
         // An immediate answer takes the same recovery path as a later message.
     } catch (_: ReviewOutdated) {
         `Invalidate stale actions. Keep the binding; report changed premises to the original planning owner
             for revalidation, never transfer approval or ask the user to repair a technical gap`(issue)
         return
     }
+}
+
+internal suspend fun Task.askPlanDecision(questions: List<Question>): Boolean {
+    this.withCurrentDraft { `Require this version still lacks the named decision or authority before presenting`(this, questions) }
+    // Create durably (no `--wait` in Kodex CLI) so the ask and ask_id survive disconnects.
+    // Associate the durable ask and its answer with this root, its original question, the revision and the original card.
+    // On a lost receipt or CLI disconnect, check `kodex ask get <ASK-ID>`, `kodex ask list --agent <own root>` and Steer answers first.
+    val ask = `Recover by purpose, revision and ask ID. Reuse the matching pending question for a route,
+        special approval or enqueue only for the same card, revision, choices and consequences;
+        stop if an ask outcome stays unknown. Re-ask once durably for the
+        same settled version only when an identified ask is confirmed withdrawn (ASK_UNAVAILABLE and absent
+        from ask list with no Steer answer; never on lookup failure), noting its ID; never transfer approval
+        to a changed plan. If replacing an obsolete ask, withdraw it where supported or identify its ID as
+        obsolete in the replacement. Never answer for the user. Only for a missing decision, show Astra's
+        recommendation, ask once and retain the ID and revision`(this, questions) {
+        askUser(questions)
+    }
+    return ask.answered
 }
 
 // Uses cards.md enqueueSettled as the sole Executable move path. Before handoff only the mandated Planner writes; after handoff only the bound root writes.

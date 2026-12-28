@@ -3,7 +3,6 @@
 ```kotlin
 @file:Import("SKILL.md")
 @file:Import("delivery.md")
-@file:Import("~/.agents/skills/ask-user/SKILL.md")
 
 // Reuse project task locations, or create /tmp/kanban-<topic> if absent.
 // Seed Discussion cards with known scope. Refine it as planning progresses.
@@ -37,26 +36,5 @@ internal fun Task.enqueueSettled(expectedVersion: String): String? {
     return null
 }
 
-// Single card: one lock-free prep and one short-flock save/enqueue; never wait for a user under lock.
-actual suspend fun planAndEnqueue(task: Task) {
-    if (task.phase !in setOf(Phase.Discussion, Phase.Planning)) return
-    val prep = `Outside lock, snapshot task and recover prior answers and pending asks. Handle pauses and
-        refusals first. Prepare scope, Task Script, subtasks, acceptance criteria and cited evidence;
-        if settled, bundle missing route, special approvals and enqueue into one explicit question
-        (plain enqueue never covers unapproved special changes); otherwise ask only for the needed route.
-        Ask once via askUser without repeating pending asks`(task) { questions -> askUser(questions) }
-    val gap = task.withFlock {
-        if (`Card is not unique, phase changed, sole-writer ownership was lost, original snapshot differs, or unconsumed inputs arrived`(task, prep.snapshot))
-            throw ReviewOutdated()
-        val savedVersion = `Save same-version decisions, sources, pending ask or refusal and real limits in Task State`(task, prep)
-        if (task.phase == Phase.Discussion && prep.routeConfirmed && !prep.pausedOrDeclined)
-            task.moveTo(Phase.Planning)
-        if (prep.pausedOrDeclined || prep.pending) return@withFlock null
-        if (task.phase != Phase.Planning || !prep.settled) return@withFlock prep.gap
-        task.enqueueSettled(savedVersion)
-    }
-    syncBoardChanges(task)
-    if (gap != null)
-        `Outside lock, hand gap to the original planning owner to continue without repeating questions`(task, gap)
-}
+// For single-card Planning, run planAndEnqueue(task) in planner.md in this conversation.
 ```

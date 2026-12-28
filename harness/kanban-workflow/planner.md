@@ -6,6 +6,57 @@
 @file:Import("review.md") // Shared applyPlan/withCurrentDraft; fixed dialogue reviewIssue lives here.
 @file:Import("~/.agents/skills/agent-preference/SKILL.md")
 
+// Direct Planning: this root owns one assignment, not the queue or a separate review session.
+// Full Planning includes seeking the missing approval, not granting it or starting implementation.
+// Research only, card creation only or a requested preview ends at that deliverable instead.
+actual suspend fun planAndEnqueue(task: Task) {
+    while (true) try {
+        val current = `Reconcile this card by board and stable filename. Read the original goal, latest limits,
+            and ordered original messages, notes, retractions or objections, approvals, design and move receipts;
+            associate each once with this root, card, question and version. Verify any original pending ask by
+            this root, card, purpose, revision, choices, consequences and ask ID. Later objections suspend approval.
+            Distinguish pausing the whole task from holding only enqueue; carry that hold through design and applyPlan`(task)
+        if (current.confirmedEnqueue) return `Verify the move even in later phases; finish only our pending handoff`(task)
+        if (current.moveUncertain || current.phase !in setOf(Phase.Discussion, Phase.Planning))
+            return `Report the original receipt or uncertainty without replaying the move`(task)
+        // Only an unchanged wake can sleep: no new input, result, unfinished move or independent work.
+        // Guards apply only to the question currently needed; never skip new inputs, valid answers or an
+        // explicit pause. Only a confirmed withdrawn ask with no answer proceeds to askPlanDecision recovery.
+        if (current.unchangedPendingQuestion) return
+        if (current.askOutcomeUnknown) return `Report the missing receipt; recover the original ask, never resend`(task)
+        task.withCurrentDraft {
+            `Require this root as sole planning owner, with no reserved or bound handoff. Preserve decisions,
+                refusals and limits in Task State. Stop on competing or uncertain ownership`(task, current)
+        }
+        // Only pausing or declining the whole task short-circuits; holding only enqueue still refines and re-reviews.
+        if (current.wholeTaskPausedOrDeclined || current.requestedOutcomeDelivered) return syncBoardChanges(task)
+
+        // A reply or a review receipt is an input, not the end of Planning.
+        val proposal = `Recover an exact planRevision result, unfinished move or prepared action for this reply.
+            Route confirmation is not enqueue. On changed scope, premises or a technical gap, pass the delta
+            to the original designer through designIssue instead; reuse valid evidence and seats`(task, current)
+            ?: designIssue(task)
+        val step = task.applyPlan(proposal)
+        syncBoardChanges(task)
+        if (step.enqueued) return `Verify authorized enqueue by filename and receipt, including later phases`(task)
+        if (`Requested endpoint reached, including an explicit stop before enqueue`(task, step)) return
+
+        // Exhaust independent planning work before waiting. Never ask whether to keep planning.
+        if (`A concrete next planning step is available: obtain evidence, refine change scope, split steps,
+                specify acceptance or resolve a review finding. Carry the gap into designIssue; await assigned
+                results by receipt. Require new input or a distinct next action, never repeat an unchanged gap.
+                Put implementation-only checks in the execution plan, not the admission gate`(task, step)) continue
+        if (step.technicalGap == null && !step.blocked && step.complete && step.questions.isNotEmpty()) {
+            if (!task.askPlanDecision(step.questions)) return // Resume here on the original answer.
+            continue
+        }
+        return `Report the verified external blocker, remaining work and exact resume trigger`(task, step)
+    } catch (_: ReviewOutdated) {
+        if (!`Fresh input or revision for the same owner and task, with no uncertain effects`(task))
+            return `Report the conflict without writing or syncing`(task)
+    }
+}
+
 // One pass by default. In watch mode arm before scanning, then leave the watcher armed between turns.
 actual suspend fun advanceDiscussions(board: Path, watch: Boolean) = supervisorScope {
     if (`Planner paused by its owner`(board)) return@supervisorScope `Release only our listener; preserve handoffs`(board)
