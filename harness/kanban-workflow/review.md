@@ -13,6 +13,8 @@ actual suspend fun reviewIssue(issue: Task) {
     while (true) try {
         // Filter by commit_type (IndexEvent.Steer for inputs; AssistantMessage.Final for cited receipts)
         // or targeted kodex agent sql; never dump unfiltered commit groups or swallow query errors.
+        // In a batch, capture each query’s raw structured output separately. Check exit status and response
+        // errors before summarizing; never split mixed terminal displays by marker or line number.
         // Locate via metadata; read full text whenever comparing content, hashes or writing back.
         val events = `Batch checks for this root and card only: first delivery, owner, designer, ask and move
             receipts. Read ordered IndexEvent.Steer inputs (UserMessage, AskUserAnswered, user_note and
