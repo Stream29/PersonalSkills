@@ -70,9 +70,9 @@ actual fun inspectDaily(ledgerHost: String, repoRoot: Path, dbPath: Path) {
     // manual_repeat: ≥3 roots across ≥2 Shanghai days, ≥2 distinct roots with verified finished artifacts.
     val pick = `Rank qualifying causes and confirm the strongest still holds against live rules and counters`(dbPath, repoRoot) ?: return
 
-    // Resolve a usable provider for ledgerHost using agent-preference's default Astra (reasoningEffort = "high")
+    // Resolve a usable provider for ledgerHost using agent-preference's default Neon (reasoningEffort = "high")
     // rule before reserving (primary first; fallback only if primary is confirmed unavailable). Stop if unresolved.
-    val runner = `Resolve default Astra with reasoningEffort = "high" for ledgerHost via agent-preference`(ledgerHost, astra) ?: return
+    val runner = `Resolve default Neon with reasoningEffort = "high" for ledgerHost via agent-preference`(ledgerHost, neon.withReasoningEffort("high")) ?: return
     // BEGIN IMMEDIATE: recheck cursor.until_utc = T, eligibility and no unresolved intent globally.
     // INSERT dispatch with this intent_id, candidate_key, Shanghai local_day and phase=reserved.
     // Commit before spawn. On conflict stop; never replace a row or generate another ID.

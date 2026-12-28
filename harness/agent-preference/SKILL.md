@@ -19,15 +19,21 @@ expect fun spawnSession(targetEnv: Environment = CurrentEnvironment, work: Work?
 // Resolve lazily for the target environment; never pin IDs.
 // Match Responses providers via `kodex provider list` or a confirmed current configuration.
 // A denied lookup is not evidence of absence. Report unresolved settings; never guess IDs.
-// New Astra agents and sessions: pass --provider <id> --model <slug> explicitly, preserving requested effort.
-// Use Astra's provider fallback only when its primary is confirmed unavailable (e.g. unsupported, out of quota or offline).
+// For new Responses agents and sessions pass --provider <id> --model <slug> and the requested --reasoning-effort.
+// Try the same model's provider fallback before changing models, only on confirmed unavailability
+// (e.g. unsupported model or effort, exhausted quota or offline). Never silently lower effort.
 // Reuse existing agents; reconcile uncertain launches instead of spawning a duplicate.
 val astra = responses("tokenflux-codex", model = "gpt-6.3-astra", fallbackProvider = "code4ai")
 // DeepSeek Flash Max: DeepSeek (deepseek_responses), --provider <id> --model deepseek-flash --reasoning-effort max.
 val deepseek = responses("DeepSeek", model = "deepseek-flash", reasoningEffort = "max")
-// Online agy profile from `kodex acp client list`; repeat --acp-config for both keys.
-val neon = acp("agy", "model=gemini-4-neon", "thought_level=xhigh")
-val helium = acp("agy", "model=gemini-helium", "thought_level=xhigh")
+// tokenflux-gemini uses Responses (codex_api), not Gemini Interactions. Default: --reasoning-effort xhigh.
+// Only on fallback, resolve the target's online agy via `kodex acp client list`; use --acp-client <id>
+// with --acp-config model=<slug> --acp-config thought_level=<effort> instead of Responses flags.
+private fun gemini(model: String, effort: String = "xhigh"): Agent =
+    responses("tokenflux-gemini", model = model, reasoningEffort = effort,
+        fallback = { acp("agy", "model=$model", "thought_level=$effort") })
+val neon = gemini("gemini-4-neon")
+val helium = gemini("gemini-helium")
 
 // For optional planning, delegation, handoffs or review, compare against continuing locally:
 // E[loss avoided + time saved] > E[extra inference + coordination + delay + false positives].
@@ -79,7 +85,7 @@ actual fun handle(work: Work) {
         return `Execute only this unit and its check. On drift, a missing decision or an unplanned failure,
             stop and return the evidence, completed effects and remainder. Never redesign or re-delegate`(work)
     }
-    // Astra hosts user interaction by default, including fixed dialogue. A child can only ask its parent.
+    // Neon hosts user interaction by default, including fixed dialogue. A child can only ask its parent.
     if (work.isFixedDialogue()) return `Run the fixed workflow in this root; do not spawn a dialogue relay`(work)
     // The coordinator owns communication, integration and delivery. Assigned reviewers
     // investigate directly without routing their assignment back through this policy.
@@ -176,14 +182,14 @@ actual fun crossCheck(subject: Subject, prior: Review?): Review {
 /** Only on explicit request for an independent session. Explicit runner requirements take precedence. */
 actual fun spawnSession(targetEnv: Environment, work: Work?): Session {
     // Reuse a choice already resolved by the caller (e.g. before reserving an intent); otherwise
-    // honor the caller's explicit runner and effort or default to shared astra with reasoningEffort = "high".
+    // honor the caller's explicit runner and effort or default to neon with reasoningEffort = "high".
     // Resolve providers dynamically via the provider rules above (fallback only if primary is confirmed
     // unavailable). Never guess IDs or switch providers after an uncertain outcome.
     val choice = `Reuse caller-resolved choice; otherwise honor explicit runner and effort or resolve
-        shared astra with reasoningEffort = "high" for targetEnv via the provider rules above`(targetEnv, astra, work)
+        neon with reasoningEffort = "high" for targetEnv via the provider rules above`(targetEnv, neon.withReasoningEffort("high"), work)
         ?: error("Runner unresolved: report the gap and preserve any handoff or reservation for recovery")
-    // Run kodex session spawn once for an independent root with --cwd, explicit --provider, --model and
-    // --reasoning-effort (or the caller's explicit runner flags), plus optional --name and first --message.
+    // Run kodex session spawn once for an independent root with --cwd, the resolved runner flags,
+    // plus optional --name and first --message.
     // Verify the independent root, workspace, model, author and first-delivery receipts; retain both
     // creation and submission receipts. On an unknown outcome, reconcile instead of resending or switching.
     return `Run kodex session spawn once and verify receipts without retrying or switching on uncertainty`(

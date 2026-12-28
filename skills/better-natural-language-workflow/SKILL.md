@@ -8,6 +8,8 @@ description: Use when creating, editing, or reviewing any natural language text,
 Compose the relevant functions below based on the target audience and task scenario.
 
 ```kotlin
+@file:Import("~/.agents/skills/agent-preference/SKILL.md") // Only convergeTextReview needs neon.
+
 // actual: SKILL.md
 expect fun refineForHuman(text: NaturalLanguageText, reader: HumanReader): NaturalLanguageText
 expect fun refineForAi(text: NaturalLanguageText, agent: TargetAgent): NaturalLanguageText
@@ -82,7 +84,7 @@ actual fun reviewWholeText(text: NaturalLanguageText, scope: Scope) {
 actual fun convergeTextReview(
     text: NaturalLanguageText,
     reviewPass: (NaturalLanguageText) -> Unit,
-): NaturalLanguageText = withSubagentIfPossible(prefer = "agy") {
+): NaturalLanguageText = withSubagentIfPossible(prefer = neon) {
     while (true) {
         val before = text.snapshot()
         reviewPass(text)

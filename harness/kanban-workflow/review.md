@@ -6,7 +6,7 @@
 @file:Import("cards.md")
 @file:Import("~/.agents/skills/ask-user/SKILL.md")
 
-// Astra hosts the fixed dialogue by default. Present settled options,
+// Neon hosts the fixed dialogue by default. Present settled options,
 // relay feedback and apply receipts. No investigation, technical approval or design dispatch on arrival.
 // Keep existing bindings, including older in-flight reviews.
 actual suspend fun reviewIssue(issue: Task) {
