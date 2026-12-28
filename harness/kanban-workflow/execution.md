@@ -43,11 +43,14 @@ internal suspend fun executeGoals(mandate: Mandate) {
                 if (!op.isExecution) op
                 else `Bind executionRunner to this unit; record an unavailable runner as a blocker,
                     not local work`(op, ::executionRunner)
+            }.mapNotNull { op ->
+                // Runner (who) and device (where) are orthogonal; no headroom blocks instead of overloading.
+                `Bind device via devices.selectDevice when present`(op)
             }.filter { it.resourcesAvailable }
             val batch = `Select mutually compatible steps without starvation. Compare delivery time saved
                 across goals against context, handoff, integration and rework costs. Prefer finishing over
                 feeding a bottleneck, but launch independent work that can overlap. No fixed ordering.
-                Isolate independent edits in worktrees; serialize conflicting writes and heavy builds.
+                Isolate independent edits in worktrees; serialize conflicting writes and heavy builds per host and resource.
                 Reserve idle capacity only for a specific competing step with a wake`(enabled, facts)
             val (launches, local) = batch.partition { it.background }
             var progressed = false
