@@ -35,38 +35,44 @@ private fun gemini(model: String, effort: String = "xhigh"): Agent =
 val neon = gemini("gemini-4-neon")
 val helium = gemini("gemini-helium")
 
-// For optional planning, delegation, handoffs or review, compare against continuing locally:
+// For optional planning, delegation or handoffs, compare against continuing locally:
 // E[loss avoided + time saved] > E[extra inference + coordination + delay + false positives].
-// Judge qualitatively; never invent scores or waive requested work.
+// Cost chooses among authorized methods only; never use it to obtain review or verification authority,
+// invent scores or waive requested work.
 // Classify the assigned role, not whether this particular turn needs a question.
 actual fun Work.isFixedDialogue(): Boolean =
-    `Own user dialogue in a fixed workflow: present verified material, ask prepared questions and relay replies.
+    `Own user dialogue in a fixed workflow: present settled material, ask prepared questions and relay replies.
         May dispatch owners and apply exact receipts, even when an existing grant skips the question.
         Every substantive decision and revision belongs to someone else`(this)
 
-// Planning review depth only. Never use this test to choose an executor.
+// Planning review depth only. Never use this test to choose an executor or grant review authority.
 // Judge the whole task including subtasks and called skills, not the next edit or file count.
 // Two views reusing one elapsed label can qualify; a one-file change to concurrent admission cannot.
 actual fun hasSmallScope(subject: Subject): Boolean =
     `Require evidence for all four, without dropping or deferring any part of the goal:
         Context: the owning rule and its direct uses suffice. No open design question, material uncertainty or trade-off.
-        Effects: one low-risk local change at one owner. Other edits only wire in or test that rule.
+        Effects: one low-risk local change at one owner. Other edits only apply that rule or implement requested tests of it.
             No change to contracts, protocols, state, lifetimes or concurrency.
         Resources: no coordination across modules, other work or shared resources.
-        Outcome: one focused check shows the intended result and what must stay unchanged,
-            with concrete inputs and expected outputs or equivalent observation, independent of event order`(subject)
+        Outcome: one concrete delivery condition covers the intended change and preserved behavior,
+            independent of event order`(subject)
 
-// Every executor, including a fallback, gets one small outcome with no design left to do.
+// Every executor, including a fallback, gets one bounded outcome with no design left to do.
 private fun Work.isExecutionUnit(): Boolean =
-    `One bounded change or operation with known inputs, dependencies, allowed effects, steps and check.
-        The plan or direct instruction settles how to implement it, including branches and called skills.
-        No investigation, trade-off, design choice or independent review is delegated as execution`(this)
+    `One bounded outcome with known inputs, dependencies, allowed effects,
+        steps, delivery condition and any assigned checks.
+        The plan or direct instruction settles the implementation.
+        Isolated verification and E2E acceptance require a verification
+        plan settled through full Planning.
+        No investigation, design or independent review remains`(this)
 
 actual fun executionUnits(work: Work): List<Work> {
     if (work.isExecutionUnit()) return listOf(work)
-    return `Split the remainder into small, independently checkable outcomes, not files or tool calls.
-        Keep dependencies, resources and whole-task acceptance. Have Astra settle missing design;
-        leave unresolved choices with the owner. Describe units only, never launch them here`(work, astra)
+    return `Split the remainder into small, independently deliverable outcomes, not files or tool calls.
+        Keep dependencies, resources, authority, call identity, whole-task goal and any agreed acceptance.
+        Splitting cannot supply missing authorization or a missing verification plan.
+        Have Astra settle missing design; leave unresolved choices with the owner.
+        Describe units only, never launch them here`(work, astra)
 }
 
 // Same order for implementation, repairs and scripted actions, regardless of duration.
@@ -81,21 +87,38 @@ actual fun executionRunner(work: Work): Agent? {
 actual fun handle(work: Work) {
     // The assignment, not the model name, identifies an executor. Never re-route a fallback on arrival.
     if (work.isAssignedExecution) {
-        if (!work.isExecutionUnit()) return `Return the gap to the owner without acting`(work)
-        return `Execute only this unit and its check. On drift, a missing decision or an unplanned failure,
-            stop and return the evidence, completed effects and remainder. Never redesign or re-delegate`(work)
+        if (!work.isExecutionUnit() || `An assigned check lacks its mandate`(work))
+            return `Return the gap without acting`(work)
+
+        return `Execute only the assigned unit. On drift, a missing decision
+            or unplanned failure, return effects, evidence and remainder.
+            Never redesign or re-delegate`(work)
     }
     // Neon hosts user interaction by default, including fixed dialogue. A child can only ask its parent.
     if (work.isFixedDialogue()) return `Run the fixed workflow in this root; do not spawn a dialogue relay`(work)
-    // The coordinator owns communication, integration and delivery. Assigned reviewers
-    // investigate directly without routing their assignment back through this policy.
+    // Complete only the pass covered by the original review assignment.
     if (work.isAssignedReviewPass) return executeLocally(work)
     // Route by the current deliverable. Research is a method, not a separate assignment.
     // "How does it work?" is exploration; "Which approach should we adopt?" is design.
     // Checking sources stays with the executor. Review evaluates an existing artifact or conclusion.
-    if (work.isReviewOrVerification) {
-        crossCheck(work)
-        return
+    if (work.isReview) {
+        if (!`Human authorization covers this review`(work))
+            return `Report the missing review mandate`(work)
+
+        return `Use the assigned review method; preserve its owner.
+            Use crossCheck only for full plan review or an explicit
+            dual-seat request`(work)
+    }
+
+    if (work.isVerification) {
+        if (!`Human authorization covers this verification`(work))
+            return `Report the missing verification mandate`(work)
+
+        if (`Isolation or E2E lacks a full Planning result`(work))
+            return `Return the verification design gap to Planning`(work)
+
+        if (!`The assigned verification steps are settled`(work))
+            return `Return the missing decision to the owner`(work)
     }
 
     if (work.requiresUserInteraction) return `Keep the conversation in this root. Route the substantive
@@ -110,24 +133,39 @@ actual fun handle(work: Work) {
         val brief = `Isolate the investigation or design; exclude implementation`(work)
         val result = if (currentAgent.matches(specialist)) executeLocally(brief)
             else `Delegate and await the deliverable, not the receipt`(specialist, brief)
-        val needsReview = if (isPureExploration) {
-            `Independent review was requested or could resolve a dispute that changes the conclusion`(brief, result)
-        } else work.isOpenEndedDesign || `Extra review is worthwhile`(result)
-        val settled = if (needsReview) crossCheck(result) else result
+        val settled = when {
+            `The workflow owns this plan review`(work) -> result
+            `This assignment includes full plan review`(work) -> {
+                val prior = `Recover the original seats and assignments`(work)
+                val review = crossCheck(result, prior)
+                `Use the settled plan or return its unresolved gap`(review) ?: return
+            }
+            else -> result
+        }
         // A plan alone never authorizes implementation.
         `Extract only implementation requested and authorized by the original assignment, using the settled
             result. If none or unresolved, report the result or gap and return null`(work, settled) ?: return
     }
-    val delivery = `For each ready unit choose executionRunner. Reuse a matching executor; run locally only
+    `For each ready unit choose executionRunner. Reuse a matching executor; run locally only
         on a match. Mark it as assigned execution. Await results, not launch receipts. Reconcile uncertain
         effects before any retry. On confirmed runner failure reselect for the unfinished part only.
-        Report blocked units. Return design gaps to Astra, re-split, then integrate against the original goal`(
+        Report blocked units. Return design gaps to Astra, re-split, then integrate returned deliverables
+        against the original scope; reuse applicable results across stages`(
         executionUnits(execution), ::executionRunner
     )
-    if (`Extra review is worthwhile`(delivery)) crossCheck(delivery)
 }
 
+/**
+ * Review the plan before implementation. Under-reviewed plans cause
+ * rework and defensive patches. Challenge defects and needless complexity
+ * while the design can still change.
+ *
+ * Subject carries the plan-review mandate or an explicit request for
+ * dual-seat review of this target. Delivery is not a trigger.
+ */
 actual fun crossCheck(subject: Subject, prior: Review?): Review {
+    if (!`The subject carries an applicable plan-review or dual-seat mandate`(subject))
+        return `Return incomplete Review with the authorization gap`(subject)
     // One owner per objective. Tell both participants to investigate directly, not re-delegate.
     // Never count the coordinator or author, even if the model matches. No forks.
     // Audit both defects/gaps and optimality/ablation: challenge redundant layers and defensive bloat instead of only stacking patches.
@@ -145,12 +183,14 @@ actual fun crossCheck(subject: Subject, prior: Review?): Review {
     var known = prior?.stillValidFacts(subject) ?: subject.establishedFacts
     // Keep partial findings private. Finish both independent passes on the same inputs before sharing findings.
     // On revision use the same pair for affected claims and open disputes; never reissue accepted work.
-    // After dispatch, finish independent local checks before waiting; use the caller's event-wait tool, not status
+    // Finish other assigned work before waiting; do not start a third review. Use the caller's event-wait tool, not status
     // or task polling. New spawns return fresh `completion_event_id`s. Follow-up `submit` returns only acceptance:
     // the same `completion_event_id` can still expose an earlier completion (including `compact --resume false`)
     // until the new turn starts (`turn_clock` advances), and `stopped:<turn>` signals only a turn stop (e.g. a
     // parked wait), not review completion. On new mail, disconnect, or timeout, reconcile remaining seats without
     // respawning and resume waiting only for unfinished IDs. Read and judge each result against this assignment.
+    // Compact a high-context reviewer with --resume false only when needed
+    // before a follow-up submit. Its stop is not the new review's completion.
     var round = `Collect or resume the matching round, reconciling receipts before submit`(pair, subject, prior)
     while (true) {
         if (round.missingReviewer) return `Report and return incomplete review with receipts and missing seat`(current, pair, round, known)
@@ -163,10 +203,14 @@ actual fun crossCheck(subject: Subject, prior: Review?): Review {
         val next = `Reconcile checked defects, counterexamples, and ablation opportunities`(known, checked)
         val delta = `Semantic changes excluding repetition and rewording`(known, next)
         known = next
-        val (revised, affected) = `Apply only confirmed authorized corrections once per scope;
+        val (revised, affected) = `Apply only confirmed authorized corrections to a revisable plan once per scope;
+            keep read-only targets unchanged and retain confirmed findings;
             invalidate affected claims and return the resulting subject and affected scope`(current, known)
         current = revised
-        // Exploration: resolve the dispute or meet the requested review. Verification: support material claims.
+        // Plan: confirmed defects and unnecessary complexity are resolved
+        // in the revised plan.
+        // Read-only review: material claims and ablation findings are settled
+        // against primary evidence without changing the target.
         if (affected.isEmpty() && known.disputes.isEmpty() && current.objectiveSatisfied(known))
             return `Return the settled final artifact and premises with both IDs, matching receipts and resolved findings`(current, pair, known, round)
         // Bound follow-ups to the finite review scope: select only unchallenged claims/rebuttals, affected scopes,
@@ -190,9 +234,11 @@ actual fun spawnSession(targetEnv: Environment, work: Work?): Session {
         ?: error("Runner unresolved: report the gap and preserve any handoff or reservation for recovery")
     // Run kodex session spawn once for an independent root with --cwd, the resolved runner flags,
     // plus optional --name and first --message.
-    // Verify the independent root, workspace, model, author and first-delivery receipts; retain both
-    // creation and submission receipts. On an unknown outcome, reconcile instead of resending or switching.
-    return `Run kodex session spawn once and verify receipts without retrying or switching on uncertainty`(
+    // Consume the original creation receipt and, when requested, the unique
+    // first-delivery receipt. Match root, workspace, model and author once.
+    // On missing or uncertain results preserve the intent and IDs for recovery.
+    // Never retry, resend or switch providers.
+    return `Spawn once and return the matching independent Session`(
         targetEnv, choice, work
     )
 }

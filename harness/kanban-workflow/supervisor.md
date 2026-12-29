@@ -17,7 +17,7 @@ actual fun supervisePipeline(board: Path) {
             keys. Include watcher or manual triggers
             when assigned; do not assume every role has a schedule`(role, window)
         `Trace expected triggers through receipt to completion, coalesced handling, progress or failure.
-            Check listener ownership and rearming, pending changes, missed reviews, duplicate work and
+            Check listener ownership and rearming, pending changes, missed authorized reviews, duplicate work and
             stalled handoffs. Compare the Worker's ready work with actual execution,
             grants, dependencies and available resources. A wake or idle state alone proves nothing`(role, triggers)
     }
@@ -32,7 +32,8 @@ actual fun supervisePipeline(board: Path) {
         with the complete unique first message: sanitized evidence, impact, recommendation and the decision needed.
         Instruct the root to present them and wait for the user; self-archive only after explicit closure and no pending work`(issues, board)
     val session = spawnSession(targetEnv = `Target environment for board workspace`(board), work = work)
-    `Verify root, workspace, model, author and unique first delivery; retain the creation and submission receipts.
-        On an uncertain outcome, reconcile instead of retrying. The user owns follow-up`(session, work.message)
+    `Consume the returned Session and its receipts without repeating verification.
+        On failure or uncertainty, preserve the original intent for recovery without recreating or resending.
+        The user owns follow-up`(session)
 }
 ```

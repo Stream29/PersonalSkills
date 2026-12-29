@@ -4,6 +4,7 @@
 @file:Import("issue-scan.md")
 @file:Import("delivery.md")
 
+// Handles the delegated change feed; holds no default delivery-review authority.
 // Unverified end to end: project change feeds with per-delivery snapshots. For a source audit
 // without a feed use issue-scan.md directly. Load the board writer only for authorized edits.
 actual suspend fun produceChanges(board: Path, watch: Boolean) {
@@ -33,30 +34,40 @@ actual suspend fun produceChanges(board: Path, watch: Boolean) {
         if (change.needsPlanHandoff) {
             `Route only the latest material revision and premises. Leave new unowned Discussion cards
                 in the Planner inbox only if its project filter matches. Otherwise notify just the unique
-                current owner, citing the original designer for that owner to reuse. Respect card holds.
+                current owner (if an ancestor, use the existing task handoff or pullable state, never submit),
+                citing the original designer for that owner to reuse. Respect card holds.
                 For missing, conflicting or archived owners report a gap and await explicit handoff.
                 Never move the card or carry approval to a revised plan`(change)
         }
         // Review, reporting to the owner and filing independent findings can finish separately.
         for (delivery in change.unsettledDeliveries) {
             checkRunning()
-            val result = `Reuse a matching review or an unchanged gap. Match board, card, delivery ID,
-                snapshots, plan and premises`(delivery) ?: reviewTarget(source.repository, delivery).also {
-                `Save the result or gap and receipts before reporting`(delivery, it)
+            val prior = `Recover original effects and matching review (by target, revision, premises,
+                method and independence requirements)`(delivery)
+            var result = prior.review
+            if (result == null) {
+                if (prior.hasOutstandingCall) {
+                    `Retain the original recovery pointers`(prior)
+                    continue
+                }
+                if (!`Human mandate covers this delivery review`(source, delivery)) {
+                    `Account for the delivery without review`(delivery)
+                    continue
+                }
+                result = reviewTarget(source.repository, delivery)
+                `Save the result and receipts`(delivery, result)
             }
             checkRunning()
-            if (delivery.needsReport) `Confirm the original owner. Send only if known unsent; reconcile
-                uncertain receipt without repeating the review or message. Only that owner records
-                acceptance under the card lock. Missing evidence or receipt stays unresolved`(delivery, result)
-            if (result.complete && delivery.hasPendingFindings && source.mayWriteDiscussion) source.history.withProducerLock {
-                checkRunning()
-                val cards = saveDiscussionEvidence(board, delivery, result)
-                `Save confirmed edits and pending findings against this delivery`(cards, delivery)
-            }
+            // Resume only missing authorized handoffs (reporting and Discussion writes require separate grants).
+            // Never use kodex agent submit toward a parent or ancestor; reconcile uncertain sends without resending.
+            // File findings via saveDiscussionEvidence only when result.complete && source.mayWriteDiscussion.
+            `Resume only missing authorized handoffs`(source, delivery, result, prior)
         }
         `Handle dependency and phase changes without treating progress, receipt writes, moves or equivalent
-            link repairs as plan revisions. Save each outcome or recoverable gap before acknowledging
-            the notification. Never acknowledge a batch until every member is accounted for`(change)
+            link repairs as plan revisions. Accounted for covers deliveries needing no review, completed
+            mandated reviews with no write grant and other authorized actions done, all actions completed,
+            or uncertain/blocked effects saved with recoverable call pointers. Save each outcome or recoverable
+            gap before acknowledging the notification. Never acknowledge a batch until every member is accounted for`(change)
     }
     val edits = `Collect this Producer's confirmed Discussion revisions awaiting handoff, including interrupted ones`(source)
     if (edits.isNotEmpty()) syncBoardChanges(*edits)

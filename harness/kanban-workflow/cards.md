@@ -21,10 +21,11 @@ actual fun promoteDraftItem(draftFile: Path, item: DraftItem): Task {
 internal fun Task.enqueueSettled(expectedVersion: String): String? {
     if (`Card is not unique, sole-writer ownership was lost, phase is not Planning, persisted reviewed version differs from expectedVersion, or unconsumed inputs arrived since the original snapshot`(this, expectedVersion))
         throw ReviewOutdated() // Read-only exit: never write a gap or sync after losing write ownership.
-    val gap = `Verify Task Script, subtasks, acceptance criteria and cited technical evidence are complete
+    val gap = `Require a settled script, subtasks, delivery conditions, any agreed
+        acceptance plan and the technical premises for admission,
         with no open, held, deferred or executor-assigned choices; project admission, same-version special
         approvals and enqueue basis (explicit user approval or matching direct-entry grant) are settled.
-        Where project policy requires separate release, confirm consumers honor it before moving.
+        Where release is separate, establish from the settled design that its consumers honor that boundary.
         Unfinished runtime dependencies and busy resources do not block. Return exact gap or null`(this, expectedVersion)
     if (gap != null) {
         `Record gap in Task State for the planning owner; keep phase and never mark success or archive`(this, gap)
@@ -32,7 +33,7 @@ internal fun Task.enqueueSettled(expectedVersion: String): String? {
     }
     `Record real decisions, limits and enqueue basis (source, version, reason) in Task State`(this, expectedVersion)
     moveTo(Phase.Executable)
-    `Record the move receipt in Task State`(this, expectedVersion)
+    `Record the move receipt in Task State; if interrupted after the move, recover by stable filename, original version, intent and current phase instead of moving again`(this, expectedVersion)
     return null
 }
 

@@ -31,7 +31,7 @@ actual fun understandCodeModel(code: Codebase): MathematicalModel {
     }
     // Per deployment, trace producers to actual consumers, shared pools, producer/consumer config parity, and deadlines—including cleanup still running after drain returns.
     // Surface legacy leaks, misplaced state, ID/name leakage, hidden assembler I/O, defensive splits, and non-transparent PR shifts.
-    model.`diagnose model leaks, structural shifts, complexity sources, and sibling-domain parity`(code)
+    model.`identify relevant model leaks and unnecessary complexity within the assigned scope`(code)
     return model
 }
 
@@ -73,29 +73,25 @@ actual fun designAndImplement(intent: Requirement, codebase: Codebase): CodeChan
     //    Keep in-memory/fallback implementations aligned with live paths on eviction complexity, numeric width, and nil/zero-receiver guards.
     val change = model.`factor modular realization and translate directly into code`(CodeAbstractKeyword.entries)
 
-    // 4. Convergence & verification before delivery.
-    convergeAndVerify(change, scope, codebase)
+    change.`remove superseded representations and update affected consumers`(scope)
     return change
 }
 
-/** Audit and verify a change before delivery so neither model debt nor weak tests survive to review. */
+/** Apply the verification methods selected by the settled assignment. */
 actual fun convergeAndVerify(change: CodeChange, scope: Scope, codebase: Codebase) {
-    // 1. Change-surface & hygiene closure: treat net code or test bloat as a model smell.
-    //    Remove policy/lint workarounds, distorted terminology, zero-caller compatibility tails,
-    //    and stale pre-refactor wording or missing doc metadata across configs and generated schemas.
-    change.`verify change-surface closure across contracts, schemas, docs, consumers, siblings, and code/test convergence`(scope)
-
-    // 2. Real-artifact assertions & clean test harnesses:
-    //    Never test concrete business behavior—verify only mathematical model (S, T, P) invariants with minimal independently falsifiable witnesses.
+    // 1. Model invariant tests (when requested):
+    //    When tests are requested, cover mathematical model (S, T, P) invariants with minimal independently
+    //    falsifiable witnesses, not concrete business behavior or literal presentation snapshots.
     //    Assert real options, wire payloads, or server-side outcomes passed to dependencies—never tautological test helpers that merely restate internal branches.
     //    Test cross-store interleavings (pause check-to-write, let each side write first, and settle without writing), compare receipts against durable effects even on error, and exercise earliest expiry/trimming boundaries.
     //    Consolidate repeated fake servers into one shared harness with teardown guards and WaitGroup draining;
     //    use native virtual time (e.g. testing/synctest) for pure in-memory time tests while keeping real sockets and containers outside.
-    change.`verify invariants against real artifacts with leak-free, non-tautological tests`(codebase)
+    if (`The assignment includes model tests`(scope))
+        change.`apply the selected invariant witnesses`(codebase)
 
-    // 3. Least-privilege real-backend verification:
-    //    Exercise server-side scripts, namespace scoping, and permission boundaries against an isolated real backend under least-privilege roles/ACLs
-    //    (asserting both the minimal positive allowlist and negative cross-namespace denial), not only permissive mocks or superusers.
-    change.`verify scripts and isolation boundaries on a least-privilege real backend`(scope)
+    // 2. Least-privilege real-backend verification (when planned):
+    //    For planned backend verification, use least privilege and the selected positive and negative boundary witnesses.
+    if (`The settled verification plan assigns backend isolation checks`(scope))
+        change.`run the assigned backend boundary checks`(scope)
 }
 ```

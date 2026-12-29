@@ -7,16 +7,18 @@
 @file:Import("~/.agents/skills/agent-preference/SKILL.md")
 
 // Direct Planning: this root owns one assignment, not the queue or a separate review session.
-// Full Planning includes seeking the missing approval, not granting it or starting implementation.
-// Research only, card creation only or a requested preview ends at that deliverable instead.
+// Commissioned full Planning (direct or queued) covers standard plan review and seeking the missing
+// approval, not granting it or starting implementation.
+// Research only, card creation only, a draft or a requested preview ends at that deliverable instead.
 actual suspend fun planAndEnqueue(task: Task) {
     while (true) try {
         val current = `Reconcile this card by board and stable filename. Read the original goal, latest limits,
             and ordered original messages, notes, retractions or objections, approvals, design and move receipts;
-            associate each once with this root, card, question and version. Verify any original pending ask by
+            associate each once with this root, card, question and version. Reuse consumed facts on normal
+            iterations; process only new inputs and unfinished effects. Verify any original pending ask by
             this root, card, purpose, revision, choices, consequences and ask ID. Later objections suspend approval.
             Distinguish pausing the whole task from holding only enqueue; carry that hold through design and applyPlan`(task)
-        if (current.confirmedEnqueue) return `Verify the move even in later phases; finish only our pending handoff`(task)
+        if (current.confirmedEnqueue) return `Use the confirmed enqueue receipt; finish only our pending handoff`(task)
         if (current.moveUncertain || current.phase !in setOf(Phase.Discussion, Phase.Planning))
             return `Report the original receipt or uncertainty without replaying the move`(task)
         // Only an unchanged wake can sleep: no new input, result, unfinished move or independent work.
@@ -28,7 +30,7 @@ actual suspend fun planAndEnqueue(task: Task) {
             `Require this root as sole planning owner, with no reserved or bound handoff. Preserve decisions,
                 refusals and limits in Task State. Stop on competing or uncertain ownership`(task, current)
         }
-        // Only pausing or declining the whole task short-circuits; holding only enqueue still refines and re-reviews.
+        // Only pausing or declining the whole task short-circuits; holding only enqueue still refines and settles affected plan reviews through the original owner.
         if (current.wholeTaskPausedOrDeclined || current.requestedOutcomeDelivered) return syncBoardChanges(task)
 
         // A reply or a review receipt is an input, not the end of Planning.
@@ -36,16 +38,19 @@ actual suspend fun planAndEnqueue(task: Task) {
             Route confirmation is not enqueue. On changed scope, premises or a technical gap, pass the delta
             to the original designer through designIssue instead; reuse valid evidence and seats`(task, current)
             ?: designIssue(task)
+        if (`The requested draft needs no card change`(task, proposal))
+            return `Deliver the draft`(proposal)
         val step = task.applyPlan(proposal)
         syncBoardChanges(task)
-        if (step.enqueued) return `Verify authorized enqueue by filename and receipt, including later phases`(task)
+        if (step.enqueued) return
         if (`Requested endpoint reached, including an explicit stop before enqueue`(task, step)) return
 
         // Exhaust independent planning work before waiting. Never ask whether to keep planning.
         if (`A concrete next planning step is available: obtain evidence, refine change scope, split steps,
-                specify acceptance or resolve a review finding. Carry the gap into designIssue; await assigned
+                settle delivery conditions and any requested acceptance steps or resolve a review finding.
+                Carry the gap into designIssue; await assigned
                 results by receipt. Require new input or a distinct next action, never repeat an unchanged gap.
-                Put implementation-only checks in the execution plan, not the admission gate`(task, step)) continue
+                Put only requested implementation-stage checks in the execution plan, not the admission gate`(task, step)) continue
         if (step.technicalGap == null && !step.blocked && step.complete && step.questions.isNotEmpty()) {
             if (!task.askPlanDecision(step.questions)) return // Resume here on the original answer.
             continue
@@ -68,7 +73,7 @@ actual suspend fun advanceDiscussions(board: Path, watch: Boolean) = supervisorS
         a result, changes owner or plan, withdraws it or delivers, even if this card is untouched`(board)
     `Before dispatch, share related evidence and existing plan revisions by the rule they affect.
         Assign known common work once: prefer its current owner, otherwise one eligible stable filename.
-        Give peers their distinct cases to check. A shared file or topic alone proves no overlap`(batch)
+        Give peers their distinct uncovered issues. A shared file or topic alone proves no overlap`(batch)
     for (issue in batch) {
         launch {
             val returnedGap = `Explicit Worker return matching filename, version and receipt`(issue)
@@ -101,7 +106,7 @@ private suspend fun planIssue(issue: Task, returnedGap: String? = null) {
     else `Resume a reserved handoff without reapplying the plan`(issue)
         ?: issue.applyPlan(`Recover our matching planRevision result or unfinished move`(issue) ?: designIssue(issue))
     syncBoardChanges(issue)
-    if (step.enqueued) return `Verify the authorized move by filename and receipt, including later phases`(issue)
+    if (step.enqueued) return
     if (step.technicalGap != null)
         return `Outside lock, continue step.technicalGap with the original planning owner`(issue, step)
     if (step.blocked || !step.complete || step.questions.isEmpty()) return
@@ -119,12 +124,17 @@ private suspend fun planIssue(issue: Task, returnedGap: String? = null) {
         do not commission another design or review.
         End this review at enqueue; self-archive only after confirmed enqueue or explicit final closure`(delivery, step)
     require(work.isFixedDialogue())
-    val session = delivery.originalRoot ?: spawnSession(targetEnv = issue.environment, work = work)
-    `Verify root, workspace, model, author and unique first message. Only on confirmed nondelivery
-        send it once to that same empty root. Report the link or unresolved handoff`(session, work.message)
+    val session = if (delivery.originalRoot != null) {
+        `Recover the reserved root. Require matching identity and delivery;
+            send once only on confirmed empty-root nondelivery.
+            Stop on uncertainty`(delivery, work)
+    } else {
+        spawnSession(targetEnv = issue.environment, work = work)
+    }
+    `Retain the confirmed handoff`(session)
 }
 
-// One read-only Astra owner per card. Only planRevision calls crossCheck for this design;
+// One read-only Astra owner per card. Only planRevision owns crossCheck for this design (not just deduplication after success);
 // do not preassign reviewers or add a review around solve or the returned plan.
 // Send grants, sources, overrides and shared evidence up front. Reconcile parent, assignment and result before dispatch.
 private suspend fun designIssue(issue: Task): Proposal {
@@ -164,7 +174,7 @@ private fun solve(issue: Task): Proposal {
         fixes and future changes, not files touched. Treat implementation assertions as hypotheses.
         Broader analysis grants no broader authority. Require an established promise or explicit goal
         to extend effects or revocation to other actors. Otherwise identify the valid actions a stronger
-        guarantee could reject and keep it out of the fix and acceptance`(goal, model, cases)
+        guarantee could reject and keep it out of the fix and promised outcome`(goal, model, cases)
     if (rule.fallsShort) `Revise the model or adapt a peer mechanism. Recheck against the same cases;
         retain any unresolved counterexample as a gap, not a ready plan`(rule, cases)
 
@@ -189,7 +199,8 @@ private suspend fun planRevision(issue: Task, priorDraft: Proposal): Proposal {
         work; apply solve to missing or changed premises, including a legacy draft scoped only to the symptom.
         Return incorporated input IDs. Never infer approval from feedback`(issue, priorDraft)
     if (proposal.needsEvidence) {
-        val facts = `Resume or assign read-only Astra for the missing facts only; await cited evidence`(astra, proposal)
+        val facts = `Resume or assign read-only Astra for the blocking missing facts only;
+            never run isolated verification or E2E as needsEvidence. Await cited evidence`(astra, proposal)
         if (!facts.sufficient) return `Return the gap and next step without an action`(proposal, facts)
         `Resolve the affected premises against the evidence`(proposal, facts)
     }
@@ -205,23 +216,33 @@ private suspend fun planRevision(issue: Task, priorDraft: Proposal): Proposal {
         Settle engineering alternatives by evidence. For a remaining user choice, compare the concrete
         outcomes and worst-case costs. Finish the recommended option before handoff; only complete
         alternatives settled by planRevision may carry prepared approval actions.
-        Reuse the solver's cases in edits, Task Script, dependencies and acceptance. Account for affected
+        Reuse the solver's cases in edits, Task Script, dependencies, delivery conditions and any requested acceptance. Account for affected
         paths by change, existing coverage or a concrete distinction`(issue, proposal)
-    `Keep the whole card's outcome. Use executionUnits to write small, independently checkable steps
-        into each proposed Task Script. Supply context, effects, resources, dependencies and the chosen
-        approach. Settle design here, never in the executor`(draft, ::executionUnits)
-    val subject = `Pin the exact text, task and subtask scopes, base revision, premises and evidence`(issue, draft)
+    `Keep the whole card's outcome. Use executionUnits to write small, independently deliverable steps
+        into each proposed Task Script without adding a verification task per unit. Supply context, effects,
+        resources, dependencies and the chosen approach. Settle design here, never in the executor`(draft, ::executionUnits)
+    if (`Human intent includes isolated verification or E2E acceptance`(issue)) {
+        `Settle the smallest effective plan: claim, decisive observation,
+            reusable evidence, environment, effects, resources, cleanup,
+            cost, failure handling and stop conditions`(draft)
+    }
+    // Draft/preview/exploration-only mandates stop here; enqueueOnHold stays in full Planning and proceeds to plan review.
+    if (`Only a draft, preview or exploration was requested;
+            full Planning was not assigned`(issue))
+        return `Return the requested draft without an action`(draft)
+    // Review mandate comes from commissioned planAndEnqueue, authorized advanceDiscussions, or an explicit dual-seat request.
+    val subject = `Pin the draft, scopes, premises, evidence and review mandate`(issue, draft)
     // Seats belong to this card's design review across revisions. Only conclusions depend on version and premises.
     val prior = `Recover seats, pending assignments and receipts by board, filename and objective
         from the card, designer and any existing handoff`(issue)
 
     // Judge Astra's complete solution on every revision. This selects review depth, not an executor.
-    val fast = `Confirmed no prior seat or pending assignment, and no required independent review`(issue, prior) &&
+    val fast = `No prior or pending seat and no required independent review`(issue, prior) &&
         hasSmallScope(subject)
     val plan = if (fast) {
         // No separate proof, reviewer or challenge round.
-        `Use Astra's draft unchanged. Return a fast-path receipt for Task State bound to the pinned subject,
-            citing the local effect and acceptance check already in the plan`(draft, subject)
+        `Return the draft and a fast-path receipt for its local effect
+            and delivery condition`(draft, subject)
     } else {
         // Two independent read-only children, not the designer or investigator. No peer hints.
         // Effects: challenge alternate paths, cancellation, retry and missed delivery.
@@ -231,7 +252,7 @@ private suspend fun planRevision(issue: Task, priorDraft: Proposal): Proposal {
         // challenges findings and rechecks affected claims until settled.
         val review = if (`Both original seats settled this exact subject`(prior, subject)) prior
             else crossCheck(subject, prior)
-        `Use the returned final plan and premises, not the starting draft. Require both seat IDs,
+        `Extract the final plan and premises, not the starting draft. Require both seat IDs,
             matching receipts and resolved findings`(review)
             ?: return `Return the latest draft, receipts, gap and next step without an action`(review)
     }
@@ -250,7 +271,8 @@ private suspend fun planRevision(issue: Task, priorDraft: Proposal): Proposal {
     val complete = `This exact option has a complete plan and no planning blocker beyond the decision itself`(plan)
     if (!complete) return `Return the planning gap and next step without an action`(plan)
     val direct = !askRoute && !issue.enqueueOnHold && `Apply only the explicit board grant to
-        this whole version. For simple, safe, bloat-free work show the single rule, preserved obligations,
+        this whole version (direct never grants isolated verification or E2E, or supplies a settled
+        verification plan). For simple, safe, bloat-free work show the single rule, preserved obligations,
         bounded effects and why additions are necessary. A shared derivation replacing copies can qualify
         even across public APIs or modules. Neither line count nor reviewer count decides.
         Exclude contrary instructions, required individual approval and unapproved frozen changes`(issue, plan)

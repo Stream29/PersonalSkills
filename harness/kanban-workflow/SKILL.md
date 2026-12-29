@@ -1,6 +1,6 @@
 ---
 name: kanban-workflow
-description: Track multi-step work and sync cards with Git. Pipeline roles (Producer, Discussion Planner, Executable Worker, Supervisor). Find code to cut via reuse or simpler models (issue-scan).
+description: Track multi-step work and sync cards with Git. Pipeline roles (Producer, Discussion Planner, Executable Worker, Supervisor). Review a requested target or scan for simpler models and reuse (issue-scan).
 ---
 
 # Kanban Workflow

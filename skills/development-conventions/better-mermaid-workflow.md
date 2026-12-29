@@ -24,10 +24,11 @@ actual fun constructMermaidDiagram(intent: DiagramIntent, sources: Sources): Mer
     val diagram = `Serialize embedded graph in portable Mermaid syntax`(embedded)
 
     return when {
-        // Run visual convergence only when layout verification/refinement is requested or publishing docs; skip for direct Mermaid source in chat.
+        // Run visual convergence only when layout verification/refinement is requested.
         intent.requiresVisualVerification -> verifyRenderedDiagram(diagram)
-        // Direct source: 0 render calls by default; on uncertain syntax or a reported parse error, run one batched `mermaid.parse` check if a local engine exists.
-        intent.hasUncertainSyntaxOrReportedError -> `Verify syntax once via available local Mermaid parser`(diagram)
+        // Direct source: 0 render calls by default; parse once only when syntax checking is requested or a parse error was reported.
+        `Syntax checking was requested or a parse error was reported`(intent) ->
+            `Parse once with the available local Mermaid engine`(diagram)
         else -> diagram
     }
 }
@@ -37,6 +38,8 @@ actual fun verifyRenderedDiagram(diagram: MermaidDiagram, maxWidthPx: Int): Merm
     var current = diagram
     val workspace = `Prepare clean temporary scratch directory`()
     try {
+        // Bound iterations to the assigned layout scope.
+        // Stop on convergence, no progress or a repeated layout.
         do {
             // Batch tool/bundle lookup, HTML render, viewBox/overlap metrics, and PNG capture into one command per iteration.
             // Pass raw Mermaid source via JS `mermaid.render` or `<script type="text/plain">` so browser DOM keeps `<br/>` intact.
@@ -46,7 +49,7 @@ actual fun verifyRenderedDiagram(diagram: MermaidDiagram, maxWidthPx: Int): Merm
             if (!inspection.converged) {
                 current = `Adjust tier anchors, spacing, node ordering, fontSize/padding, or concise/wrapped labels`(current, inspection)
             }
-        } while (!inspection.converged)
+        } while (!inspection.converged && `Progress made, layout not repeated, and within assigned scope`(current, inspection))
     } finally {
         `Remove temporary HTML, SVG, and PNG render files`(workspace)
     }

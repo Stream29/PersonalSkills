@@ -14,9 +14,6 @@ enum class FrontendDesignKeyword {
     TreeIndentationPadding, SoftWrapNoScrollbarOverlap, SpecializedItemRendering,
     CollapsibleHistory, MarkdownPipeline, SingleLineEllipsizedPreview,
     EasyCopyKeyValues, LightDarkTheme, MultiScaleViewport, DiagramSubgraphDirection,
-
-    // Verification
-    MultiStateSideBySideCheck,
 }
 
 actual fun deliverFrontendDesign(change: UiChange, reference: ReferenceUi?): UiDelivery {
@@ -60,23 +57,17 @@ actual fun deliverFrontendDesign(change: UiChange, reference: ReferenceUi?): UiD
     //    columns/labeled badge for metadata (preserve meaning and compatible approved copy/behavior).
     val view = change.`project domain model, states, and parity into layout`(contract, states, FrontendDesignKeyword.entries)
     val finalDesign = if (change.`needs layout or interaction sign-off`()) {
-        change.`preview interactive prototype in live browser flow and fold feedback`(contract, states, view)
+        change.`present the requested design artifact and incorporate feedback`(contract, states, view)
             ?: return change.`stop at draft`(view)
     } else Triple(contract, states, view)
 
-    // 4. Apply & inverse live verification (report unexecuted/unrendered items as unverified):
-    change.`apply design`(finalDesign)
-    // Sweep changed artifacts, UI sources, shared formatters, localized strings, and generated content (literal, escaped, encoded).
-    change.`fix authored middle-dot separators`()
-    if (change.`changes grouping, separators, or displayed text in code`())
-        `assert intended grouping or text in a regression test`(change)
-    if (change.`changes a grouped list or tree`())
-        change.`check sibling groups and repeated child labels through collapse, filter, and reload`()
-    if (change.`changes interaction or hit targets`()) {
-        // Screenshots, mockups, and offscreen callbacks do not prove host input.
-        change.`exercise trigger, completion, and cancellation or failure with real product-entry input`()
-    }
-    // Exercise affected clients, themes, viewport scales, narrow widths, boundary inputs, and fallback states.
-    return change.`verify grouping, separator rule, and contract parity in live browser or renderer`(finalDesign)
+    // 4. Apply design consistently across affected authored UI:
+    change.`apply design without authored middle-dot separators`(finalDesign)
+
+    // Screenshots cannot establish real host-input behavior.
+    if (`The settled assignment includes UI acceptance`(change))
+        change.`run the assigned UI acceptance steps`(finalDesign)
+
+    return change.`deliver the applied design and actual observations`(finalDesign)
 }
 ```

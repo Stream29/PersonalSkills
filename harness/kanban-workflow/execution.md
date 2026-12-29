@@ -10,20 +10,21 @@ actual suspend fun runExecutableTask(task: Task) =
 
 actual fun Task.isReady(): Boolean = phase == Phase.Executable && dependencies.all { it.phase == Phase.Done }
 
-// Each independent Scope outcome counts once, from authorization and entry (not claim) to proof.
+// Each independent Scope outcome counts once, from authorization and entry (not claim) to delivery.
 // Minimize sum w * (delivery - entry); user priorities set w, equal by default.
 // Splitting cards, launching agents and collecting receipts do not reduce the backlog.
 internal suspend fun executeGoals(mandate: Mandate) {
-    // Execute and run isolated acceptance from the delegation and settled plan; reuse sourced decisions
+    // Execute the delegation and settled plan, including any explicitly authorized checks; reuse sourced decisions
     // without re-asking or designing. Prior "planner stops at enqueue" notes do not block mandated runs;
     // honor real pauses, limits and project grouping.
     `Arm requested intake before scanning; rearm on wake. Release only owned subscriptions on exit`(mandate).use { events ->
         while (true) {
             val facts = `Reconcile all in-scope work on entry or recovery, then changes. Apply stops and holds.
                 Match saved calls to agents, terminals and results. Unknown effects stay in flight; retry only
-                proven non-starts. Reuse evidence across goals until its premises change. Derive operations
-                from script positions, dependencies, settled contracts and missing proof, including repairs,
-                acceptance and closure. Before executionUnits, block claiming an Executable card with a legacy
+                proven non-starts. Reuse evidence across goals until its premises change. Derive remaining
+                operations from the selected script path, settled decisions, dependencies and outstanding
+                effects, including assigned recovery, handoffs and closure. Before executionUnits, block
+                claiming an Executable card with unsettled design or verification premises or a legacy
                 unresolved gap and return it to planning by filename, version and receipt; in Active, pause
                 only affected steps, keep calls and outputs, and record the gap for the planning owner without
                 moving, replanning or re-asking (approved contract changes and runtime waits are not gaps)`(mandate)
@@ -33,11 +34,11 @@ internal suspend fun executeGoals(mandate: Mandate) {
                 (if (op.claim) op.task.isReady() else op.task.phase == Phase.Active && op.owned) &&
                     mandate.allows(op)
             }.flatMap { op ->
-                // Keep coordination, receipt handling and acceptance with their owners.
+                // Keep coordination, receipt handling and any assigned acceptance with their owners.
                 // Split only settled work; never call executionUnits to reopen design.
                 if (!op.isExecution) listOf(op)
-                else `Expand settled frontier work into units (including repairs and resumes), separating
-                    isolated implementation from merge, compile and acceptance; preserve each unit's inputs,
+                else `Expand settled frontier work into units (including repairs and resumes) without
+                    assuming separate merge, compile or acceptance phases; preserve each unit's inputs,
                     dependencies, grants and call identity`(op, executionUnits(op.work))
             }.filter { it.preconditionsHold && mandate.allows(it) && !it.inFlight }.mapNotNull { op ->
                 if (!op.isExecution) op
@@ -50,7 +51,7 @@ internal suspend fun executeGoals(mandate: Mandate) {
             val batch = `Select mutually compatible steps without starvation. Compare delivery time saved
                 across goals against context, handoff, integration and rework costs. Prefer finishing over
                 feeding a bottleneck, but launch independent work that can overlap. No fixed ordering.
-                Isolate independent edits in worktrees; serialize conflicting writes and heavy builds per host and resource.
+                Use worktrees only when parallel edits need isolation, not for unrequested acceptance; serialize conflicting writes and heavy builds per host and resource.
                 Reserve idle capacity only for a specific competing step with a wake`(enabled, facts)
             val (launches, local) = batch.partition { it.background }
             var progressed = false
@@ -73,7 +74,7 @@ internal suspend fun executeGoals(mandate: Mandate) {
             val wakes = events.`Cover live calls, inputs, dependencies, resource releases, reservations and open intake.
                 Use bounded rechecks for contention without release events. Drop obsolete subscriptions`(facts)
             if (`Inputs changed or an unreserved step or unit can run now; recheck actual locks and capacity`(facts, wakes)) continue
-            `Report changed deliveries and blockers, including any with no wake source`(facts)
+            `Record changed deliveries and blockers (including any with no wake source) in the existing handoff for the parent to pull`(facts)
             if (wakes.isEmpty()) return
             `Await any relevant change`(wakes)
         }
@@ -98,14 +99,15 @@ private fun advance(op: Operation): Boolean {
             without writing`(intent) ?: return@withFlock false
         val valid = `Check revision, prerequisites and grants against the saved reservation`(current, intent)
         // What happened is a fact even when it no longer satisfies the plan.
-        `Settle this call in Task State: clear proven non-starts, save pending or unknown calls and their
-            wake, or record results against their original version`(current, receipt)
+        `Record the original call's result or unresolved state in Task State: clear proven non-starts,
+            save pending or unknown calls and their wake, or record definite success or failure and actual
+            effects against their original version`(current, receipt)
         if (!valid) return@withFlock false
-        `Advance the script only on verified effects`(current, receipt)
+        `Advance only when the step's condition holds or its planned failure branch applies`(current, receipt)
         // Only calls on the selected script path are children of this run, not every import.
-        val children = `Resolve required subtask calls from the script and its bound decisions`(current)
+        val children = `Resolve required subtask calls from the selected path`(current)
         if (current.script.finished && children.all { it.phase == Phase.Done } &&
-            `Current evidence proves the outcome, acceptance and pre-Done handoffs; no unresolved effects`(current)) {
+            `Deliverables, agreed acceptance and pre-Done handoffs are satisfied; no effects remain unresolved`(current)) {
             current.moveTo(Phase.Done)
             return@withFlock true
         }

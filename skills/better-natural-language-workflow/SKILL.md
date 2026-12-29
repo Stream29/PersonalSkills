@@ -5,11 +5,9 @@ description: Use when creating, editing, or reviewing any natural language text,
 
 # Better Natural Language Workflow
 
-Compose the relevant functions below based on the target audience and task scenario.
+Use refinement while writing. Select review passes for an assigned text review.
 
 ```kotlin
-@file:Import("~/.agents/skills/agent-preference/SKILL.md") // Only convergeTextReview needs neon.
-
 // actual: SKILL.md
 expect fun refineForHuman(text: NaturalLanguageText, reader: HumanReader): NaturalLanguageText
 expect fun refineForAi(text: NaturalLanguageText, agent: TargetAgent): NaturalLanguageText
@@ -80,17 +78,15 @@ actual fun reviewWholeText(text: NaturalLanguageText, scope: Scope) {
     text.`merge redundant material, move misplaced content, and remove superseded statements in`(scope)
 }
 
-/** Run a multi-pass review until convergence, delegating to an isolated subagent when available. */
+/** Converge the assigned text review within its scope. */
 actual fun convergeTextReview(
     text: NaturalLanguageText,
     reviewPass: (NaturalLanguageText) -> Unit,
-): NaturalLanguageText = withSubagentIfPossible(prefer = neon) {
-    while (true) {
-        val before = text.snapshot()
-        reviewPass(text)
-        if (text.snapshot() == before) break
-        `Recheck affected content and overall coherence`(text)
-    }
-    text
+): NaturalLanguageText {
+    `Use the assigned reviewer only when independent review was requested;
+        otherwise run locally. Revisit affected text only for substantive
+        new findings. Stop on convergence, cycles or no progress.
+        Return findings without rewriting a read-only target`(text, reviewPass)
+    return text
 }
 ```

@@ -21,11 +21,12 @@ expect fun syncBoardChanges(vararg cards: Task)
 expect fun selectPipelineEntries(work: Work): List<Pair<Path, String>>
 
 // actual: producer.md
-// Plan edits and deliveries from the project's change feed.
+// Route plan changes and track deliveries from the assigned feed.
 expect suspend fun produceChanges(board: Path, watch: Boolean = false)
 
 // actual: issue-scan.md
-// Choose one behavior only when asked. A specified PR, card or delivery goes to reviewTarget.
+// An assigned scan selects and reviews one behavior.
+// Use reviewTarget for an assigned target.
 expect fun scanNextBehavior(repository: Path, board: Path, history: Path)
 expect fun reviewTarget(repository: Path, target: ReviewTarget): Review
 

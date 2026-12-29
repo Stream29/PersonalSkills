@@ -16,16 +16,19 @@ actual suspend fun reviewIssue(issue: Task) {
         // In a batch, capture each query’s raw structured output separately. Check exit status and response
         // errors before summarizing; never split mixed terminal displays by marker or line number.
         // Locate via metadata; read full text whenever comparing content, hashes or writing back.
+        // A designer's cross-tree message is a design result, even when
+        // represented as UserMessage. It is never a human grant or approval.
         val events = `Batch checks for this root and card only: first delivery, owner, designer, ask and move
             receipts. Read ordered IndexEvent.Steer inputs (UserMessage, AskUserAnswered, user_note and
-            unconsumed recorded inputs) and exact cited receipts by agent, commit/part index, author and version`(issue)
+            unconsumed recorded inputs) and exact cited receipts by agent, commit/part index, author and version;
+            fetch full original inputs on first binding or recovery, and only new inputs or unsettled receipts thereafter`(issue)
         // Wait for the scheduler's short flock. In a Git checkout use .git/kanban-locks/<filename without .md>.lock
         // for exclusion only. Never write state into the lock, replace it or search other cards for a template.
         val current = issue.withFlock {
             `Locate the stable filename in the five phases. Require a unique card and my binding across revisions.
-                On first claim require the exact handoff version and unique matching first receipt; write my root ID,
-                handoff version and solver receipt on the original card and read it back. Bind the saved
-                plan to that metadata-only change. Stop on conflict.
+                On first claim require the exact handoff and unique first receipt.
+                Save the root ID, handoff version and solver receipt; bind the plan
+                to the resulting metadata-only revision. Stop on conflict.
                 Preserve edits; associate each input once with its original question
                 and revision. Later objections suspend approval; a superseded question cannot authorize a new draft.
                 Keep refusals and holds until explicitly superseded:
@@ -37,14 +40,19 @@ actual suspend fun reviewIssue(issue: Task) {
             return syncBoardChanges(issue)
         // A design may predate this workflow or be a user revision. Never fall back to the opening question.
         val step = when {
-            current.hasMatchingDesignResult ->
+            current.hasMatchingDesignResult -> {
+                // A designer's cross-tree message is a design result, even when
+                // represented as UserMessage. It is never a human grant or approval.
                 issue.applyPlan(`Consume the original designer's settled result or gap for the latest inputs`(current))
+            }
             current.hasUnsentUserRevision -> {
-                `Forward only the missing feedback, snapshot and grants to the recorded Astra designer
-                    via kodex agent submit. Request planRevision on the revised scope; reuse any original
-                    seats for affected claims. Have the designer submit its result back to this root
-                    if outside its child tree. Include user choices requiring a different design.
-                    Recover by input IDs before sending; never replace a missing receipt with another agent`(current)
+                `Recover by input IDs and original receipts. Forward only missing
+                    feedback, snapshot, grants and choices requiring a different design
+                    to the recorded Astra designer for planRevision on the revised scope.
+                    Reuse original seats for affected claims. Collect child results by
+                    normal completion; a bound designer in another tree returns one
+                    result to this independent root. Never replace a missing receipt
+                    with another designer`(current)
                 return
             }
             current.designOutstanding ->
@@ -59,10 +67,7 @@ actual suspend fun reviewIssue(issue: Task) {
             else -> `Load only the remaining decision from the current complete settled version and
                 applied receipts. After route confirmation only missing approval can remain`(current)
         }
-        if (step.enqueued) {
-            if (!`Confirm authorized move by stable filename and receipt, including later phases`(issue)) return syncBoardChanges(issue)
-            return archiveOwnReview(issue)
-        }
+        if (step.enqueued) return archiveOwnReview(issue)
         syncBoardChanges(issue)
         if (step.technicalGap != null)
             return `Outside lock, continue step.technicalGap with the original planning owner`(issue, step)
@@ -103,19 +108,19 @@ internal suspend fun Task.askPlanDecision(questions: List<Question>): Boolean {
 // A design receipt is not enqueue authority.
 internal fun Task.applyPlan(revision: Proposal) = withCurrentDraft {
     val step = `Require the mandated unbound Planner with no reserved handoff or the bound dialogue root.
-        Check base revision, author, inputs and current authority. Save changed text, designer ID,
-        fast-path or review receipts and prepared actions on the original card. Consume each input once.
-        Persist any unfinished move or handoff before changing phase; resume only missing effects`(this, revision)
+        Check ownership, revision, author, inputs and authority.
+        Save changed text, designer ID and applicable receipts.
+        Consume each input once and retain unfinished effects`(this, revision)
     if (step.blocked || !step.complete || step.noAction) return@withCurrentDraft step.withoutAction()
-    `Require the original Astra designer's result for this exact text, scope and premises. Accept only
-        its explicit fast-path receipt or both settled review receipts for that version. Never reclassify here`(this, step)
+    `Require the original designer's exact result and either its fast-path
+        receipt or both settled review receipts. Never reclassify here`(this, step)
     if (step.routeConfirmed) {
         `Enter or resume Planning unchanged under the recorded route grant. Preserve separate holds`(this, step)
         if (step.enqueueOnHold) return@withCurrentDraft step.withoutAction()
         if (step.hasEnqueueAuthority) {
             `Save with this revision the same-version enqueue basis, special decisions, sources and preserved limits; never frame Planner stopping here as a ban`(this, step)
             val gap = enqueueSettled(step.version)
-                ?: return@withCurrentDraft `Finish reference repairs and return enqueued receipt`(this, step)
+                ?: return@withCurrentDraft `Complete any unfinished reference repairs and record their receipt, or consume the existing receipt without repeating repairs; return enqueued receipt`(this, step)
             return@withCurrentDraft `Classify gap without external calls: held or declined returns
                 withoutAction; technical gaps are recorded and returned as step.technicalGap for the
                 original planning owner outside lock; uncovered user decisions keep the planning
@@ -140,7 +145,7 @@ internal fun <T> Task.withCurrentDraft(action: () -> T): T = withFlock {
 // A stopped turn, pending question, revision, evidence wait or failed move is not a finished review.
 private fun archiveOwnReview(issue: Task) {
     `Verify I am the dedicated bound review root, not the scheduler; no outstanding work or unanswered decision`(issue)
-    `Require recorded final closure or confirmed authorized enqueue (including Active or Done); finish reference repairs and release locks`(issue)
+    `Require recorded final closure or confirmed authorized enqueue (including Active or Done); consume the completed reference repair receipt (finish missing repair or cleanup only on recovery) and release locks`(issue)
     syncBoardChanges(issue) // Leave any later Worker move to its owner.
     // Archive the Session, never delete it or advance the card further. On recovery retry only missing cleanup.
     sh("kodex session archive --agent \"\$KODEX_AGENT_ID\"")

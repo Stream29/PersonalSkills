@@ -76,7 +76,6 @@ val bindings = PortLibclangBindings(upstream = pinnedUpstream, toolchain = verif
 fun PortLibclangBindings(upstream: Revision, toolchain: Toolchain): ClangBindings {
     `Copy the pinned upstream modules, keeping clang.def and Linux conditions`(upstream)
     `Build clangext and generate Native bindings`(toolchain)
-    `Parse a real C header and verify cursors, callbacks, and resource release`()
     return `Hand the pinned KLIB and link dependencies to the parent`()
 }
 ```
@@ -106,15 +105,16 @@ val ready = task.phase == Phase.Executable && task.dependencies.all { it.phase =
 ## Subagent Delegation
 
 ```kotlin
-// Hand off a deliverable, its scope and check. Keep consecutive steps with the same executor
+// Hand off a deliverable, its scope and any assigned checks.
+// Keep consecutive steps with the same executor
 // unless parallelism, expertise or required independence warrants another handoff.
-// Join only the children of this scope. Accept their outputs, not just their return.
+// Join only this scope's children and consume their actual outputs.
 coroutineScope {
-    launch { AdaptAppTracing(layer = 7) }   // subagent
-    launch { AdaptAgentTracing(layer = 7) } // subagent
-    `Build the App, Agent, and Workflow regression baseline`()
+    launch { AdaptAppTracing(layer = 7) }
+    launch { AdaptAgentTracing(layer = 7) }
+    `Adapt Workflow tracing to the agreed contract`()
 }
-`Accept subtask outputs against their deliverables`()
+`Integrate the returned tracing changes`()
 ```
 
 ## Suspend Function
@@ -128,7 +128,7 @@ val draft = `Draft the APPROVE text`()
 val question = Question("Submit APPROVE with this text?\n$draft", options = listOf("Approve", "Edit", "Cancel"))
 val authorization = askUser(listOf(question))
 if (authorization.choice == "Approve") {
-    `Submit APPROVE against the reviewed head and read it back`(draft)
+    `Submit APPROVE against the reviewed head and retain its receipt`(draft)
 }
 ```
 
@@ -137,8 +137,8 @@ if (authorization.choice == "Approve") {
 ```kotlin
 // Scope resources to actual use, including live background work. Release on every exit.
 // Card locks protect only a short read-check-write, never the work or wait.
-`Create an isolated temporary worktree`().use { worktree ->
-    `Run contract and integration regressions`(worktree)
+`Acquire a worktree for the assigned parallel edit`().use { worktree ->
+    `Apply the settled module change`(worktree)
 }
 ```
 
@@ -149,20 +149,18 @@ if (authorization.choice == "Approve") {
 // Unexpected situation: stop, report to the user, and replan from their decision.
 try {
     `Merge the verified lower layer and resolve conflicts`(layer)
-    `Run related regressions and static checks`(layer)
 } catch (e: Exception) {
     val question = Question("Unexpected failure: ${e.message}. Completed and remaining scope attached. How to proceed?")
     val decision = askUser(listOf(question))
     `Replan the remaining script from the decision`(decision)
 }
 
-// Live-state change: back up first; on validation failure restore and rethrow.
+// Live-state change: back up first; on confirmed failure restore affected state and rethrow.
 try {
-    `Back up live ~/.config/environment.d/90-fcitx.conf`()
-    `Install the new environment file and sync the live session`()
-    `Validate the environment generator, systemctl --user, and Fcitx5 debug info`()
-} catch (e: ValidationFailed) {
-    `Restore the backup`()
+    `Back up the live configuration`()
+    `Apply the authorized configuration change`()
+} catch (e: ApplyFailed) {
+    `Restore the backup for confirmed affected state`()
     throw e
 }
 ```
@@ -175,27 +173,26 @@ when (review.verdict) {
     Verdict.Approve -> `Merge change`(change)
     Verdict.RequestChanges -> `Request changes from author`(review.findings)
 }
-if (module.requiresTests) `Compile and test module`(module)
+for (check in assignedChecks) {
+    `Run the assigned check and record its result`(check)
+}
 for (module in modules) {
     `Migrate module`(module)
-}
-while (!`All checks pass`()) {
-    `Fix next failing check`()
 }
 
 // Guard: refresh external state right before an irreversible or public action,
 // and throw when it drifted from what was reviewed.
 val gates = `Refresh head, discussion, CI, and repository rules`()
 if (gates.head != reviewedHead) throw ReviewOutdated()
-`Submit APPROVE against reviewedHead and read it back`()
+`Submit APPROVE against reviewedHead and retain its receipt`()
 
 // Iterative loops carry an explicit bound.
-var round = 1
-do {
-    val errors = `Score reviews against ground truth`(instructions)
-    if (errors.isNotEmpty()) instructions = `Refine instructions without overfitting`(instructions, errors)
-    round++
-} while (errors.isNotEmpty() && round <= 6)
+for (round in 1..assignedRounds) {
+    val changes = `Refine the requested draft toward the assigned goal`(
+        draft, goal
+    )
+    if (changes.isEmpty()) break
+}
 ```
 
 ## Progress
@@ -205,9 +202,12 @@ do {
 // Calls before it are done; calls after it are pending.
 // Trailing comments on finished steps record receipts and coverage limits.
 // The trailing comment on `/*PC*/` states why it is parked: what it waits for, or progress so far.
-`Submit confirmed REQUEST_CHANGES review with 7 inline comments`() // https://github.com/langgenius/dify/pull/44483#pullrequestreview-5763860849
-`Verify streaming, recycling, and real entry points`() // automated and isolated entries tested; other hosts untested
-/*PC*/`Run macOS Native host regression`() // roundtrip interrupted; waiting for a free window
+// Consume a conclusive success. Report a definite failure with no effects.
+// For partial effects, conflict, disconnect or uncertainty, reconcile
+// the original call before resuming only missing work.
+// Acceptance of a call is not its completion.
+`Apply the assigned tracing changes`() // App and Agent changes returned
+/*PC*/`Integrate the Workflow change`() // waiting for its existing assignment
 `Archive and update inbound links`()
 
 // While a subtask runs, the parent's `/*PC*/` stays on the blocking subtask call.
@@ -216,8 +216,9 @@ do {
 
 // Replan by rewriting pending steps; the script is the living plan.
 
-// Remove the last `/*PC*/` only when the script and scoped children have finished
-// and current evidence establishes the promised outcome, including required acceptance.
+// Remove the last /*PC*/ only when the script and required children
+// are finished, promised deliverables and agreed acceptance are satisfied,
+// and no effects remain unresolved.
 ```
 
 ## Task Scope
@@ -227,7 +228,7 @@ do {
 // - Context: required sources, entry points and what to read only if needed.
 // - Effects: target objects, operations and expected writes, including files.
 // - Resources: shared or exclusive resources and when they are needed.
-// - Outcome: observable delivery conditions, including required acceptance.
+// - Outcome: observable delivery conditions. Name acceptance only when agreed.
 // Keep it short. Include only relevant dimensions; estimate read and write sizes when useful.
 // Scope describes the work, not its authorization or execution history.
 ```
@@ -235,7 +236,8 @@ do {
 ## Task State
 
 ```kotlin
-// In `# Task State` beside `# Task Script`, keep decisions, rationale and grants. Update scope on change.
+// In `# Task State` beside `# Task Script`, keep sourced decisions,
+// rationale and grants (including any verification mandate). Update scope on change.
 // Bind results by variable as they arrive. For recovery keep the owner, outstanding calls and
 // receipts, evidence and its version. Resume from these facts and `/*PC*/`, not a second queue.
 
@@ -265,12 +267,11 @@ for (device in listOf(Marble, Prague)) {
     withContext(device + Sudo) {
         `Back up baseline packages and settings`()
         `Disable the confirmed telemetry packages`()
-        `Verify disabled states and zero crashes`()
     }
 }
 coroutineScope {
-    launch(RemoteMacBook) { `Run macOS Native host regression`() }
-    launch(XiaoxinUbuntu) { `Run Linux Native host regression`() }
+    launch(RemoteMacBook) { `Produce the requested macOS artifact`() }
+    launch(XiaoxinUbuntu) { `Produce the requested Linux artifact`() }
 }
-`Compare host results`()
+`Collect the returned artifacts`()
 ```

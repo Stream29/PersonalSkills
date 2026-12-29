@@ -12,7 +12,7 @@ actual fun syncBoardChanges(vararg cards: Task) {
     // No second prompt. Explicit limits win. Board-only work needs its own grant; enqueue is not a Git grant.
     val work = `Match these cards and child handoffs by board, stable filename and saved revision, including interrupted deliveries`(cards)
     if (`No Git-backed board for this delivery`(work)) return
-    `Reconcile prior receipts with Git history, index and worktree. Include new cards, both paths of moves and required link edits`(work)
+    `Reuse confirmed receipts; inspect Git history, index and worktree only for new operation premises, conflicts or unsettled effects (include new cards, both paths of moves and required link edits)`(work)
     if (`Authorized edits remain`(work)) {
         // Isolate owned hunks and preserve unrelated staged and unstaged work. Stop on drift or mixed ownership.
         // The board grant does not cover submodule pointers, checklists or other cards.
@@ -24,13 +24,13 @@ actual fun syncBoardChanges(vararg cards: Task) {
                 return `Keep the dependent board edits local and hand off the missing receipt and paths`(work)
             `Commit only the board delta in its own checkout; cite confirmed code SHAs when applicable`(work)
         }
-        `Verify the committed diff includes the saved phase and no unrelated changes`(work)
+        `Use the commit result when the prepared scope and receipt bind the resulting tree to the authorized edits. On hook rewrites or missing scope facts, read only the affected commit details`(work)
     }
     // Check even on a clean tree for a later push request. Commit permission never grants push.
     if (`Push authorized for this delivery and target`(work)) {
         `Check each target ref and outgoing range. Stop on unrelated commits or divergence; never force.
-            Push only missing authorized commits. Verify code on its remote before pushing the dependent board,
-            then verify the board commit on its target branch`(work)
+            Push only missing authorized commits. Use a conclusive result for the intended remote and ref.
+            Resolve missing or partial ref outcomes before dependent delivery`(work)
     }
     // On failure or an unknown receipt, reconcile before resuming only the missing step. Never replay the task.
     `Use the existing handoff for changed status only: card revision, pending paths, commit SHA and verified remote per repo`(work)
