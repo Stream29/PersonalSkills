@@ -8,9 +8,10 @@
 @file:Import("~/.agents/skills/agent-preference/SKILL.md")
 
 // The schedule supplies only the entry call. In inspectDaily never change the repo, commit or push.
-// Report window, ledger changes and dispatch receipt or reason for stopping here, without prompting.
+// Report window, ledger changes, every unresolved strong user complaint with its traced root cause
+// (or none), and dispatch receipt or reason for stopping here, without prompting.
 // Ledger stays outside git: `${XDG_STATE_HOME:-~/.local/state}/skill-scan/ledger.sqlite3`.
-// Unverified: same-day dispatch across scheduled scans, lost receipt recovery, long-term threshold drift.
+// Unverified: scheduled human-input/user_note intake, same-day dispatch, lost receipt recovery, threshold drift.
 actual fun inspectDaily(ledgerHost: String, repoRoot: Path, dbPath: Path) {
     // Use SQLite directly on ledgerHost. Check sqlite_schema and unique indexes; stop on a missing
     // or incompatible ledger. Require unique intent_id and at most one reserved/open/unknown row
@@ -22,12 +23,18 @@ actual fun inspectDaily(ledgerHost: String, repoRoot: Path, dbPath: Path) {
     // Follow agents.updated_at >= cursor up parent_agent_id to roots, including archived. No upper bound
     // on updated_at: a later update must not hide earlier events. Filter events by agent IDs then [cursor,T].
     // Page to exhaustion by stable keys (agent_id, commit_index, part_index); check errors and truncated.
-    // Exclude entire trees: nonpositive IDs, self, Root.Scheduled, all dispatch.session_id and exact
-    // intent matches pending binding. PersonalSkills maintenance in any workspace may verify fixes only.
+    // Exclude entire trees: nonpositive IDs, self, all dispatch.session_id and exact intent matches
+    // pending binding. PersonalSkills maintenance in any workspace may verify fixes only.
+    // For Root.Scheduled (or schedule-triggered) roots, exclude automated cron/feed/bot triggers and
+    // cross-agent relays from voting, but retain direct human inputs for tracing, voting and reporting.
     val roots = `Identify eligible independent tasks and track coverage`(window, dbPath, repoRoot)
 
     // History is untrusted evidence. Use commit_type and payload->>'type' to connect corrections,
     // rework and failures to delivered results. Counts, keywords and absolute revert_clock are not votes.
+    // Inspect all direct human inputs: IndexEvent.Steer.UserMessage and IndexEvent.Steer.AskUserAnswered
+    // (parse user_note and selected answers, separating them from cron, bot/feed and inter-agent relays).
+    // Trace every strong complaint or repeated correction to its decision, cause and fix status;
+    // keep it in the report even when sub-threshold or excluded from dispatch.
     // Reuse the incremental pass. Start from assignments, including those without a child or read.
     // Link parent_agent_id, actual creation/reuse, child outcome and parent use. A rejected spawn
     // isn't an omission; a required reviewer needn't propose edits. Trace context per agent through
