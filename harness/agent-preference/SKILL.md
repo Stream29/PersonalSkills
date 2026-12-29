@@ -26,12 +26,12 @@ expect fun spawnSession(targetEnv: Environment = CurrentEnvironment, work: Work?
 val astra = responses("tokenflux-codex", model = "gpt-6.3-astra", fallbackProvider = "code4ai")
 // DeepSeek Flash Max: DeepSeek (deepseek_responses), --provider <id> --model deepseek-flash --reasoning-effort max.
 val deepseek = responses("DeepSeek", model = "deepseek-flash", reasoningEffort = "max")
-// tokenflux-gemini uses Responses (codex_api), not Gemini Interactions. Default: --reasoning-effort xhigh.
-// Only on fallback, resolve the target's online agy via `kodex acp client list`; use --acp-client <id>
-// with --acp-config model=<slug> --acp-config thought_level=<effort> instead of Responses flags.
+// Resolve the target's online agy via `kodex acp client list`; use --acp-client <id> with
+// --acp-config model=<slug> --acp-config thought_level=<effort>. Default: xhigh.
+// Only on fallback, tokenflux-gemini uses Responses (codex_api), not Gemini Interactions.
 private fun gemini(model: String, effort: String = "xhigh"): Agent =
-    responses("tokenflux-gemini", model = model, reasoningEffort = effort,
-        fallback = { acp("agy", "model=$model", "thought_level=$effort") })
+    acp("agy", "model=$model", "thought_level=$effort",
+        fallback = { responses("tokenflux-gemini", model = model, reasoningEffort = effort) })
 val neon = gemini("gemini-4-neon")
 val helium = gemini("gemini-helium")
 
