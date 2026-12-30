@@ -66,7 +66,9 @@ actual fun reviewTarget(repository: Path, target: ReviewTarget): Review {
             Trace promises through writers, consumers, guards, cleanup, deadlines and dynamic callers.
             Vary one rule to expose duplicate maintenance, state, mappings or removable layers.
             Preserve observable distinctions and compare histories needing different answers;
-            require file:line evidence for reachable errors or material savings`(focus)
+            require file:line evidence for reachable errors or material structural simplifications—drop
+            low-value local micro-optimizations on stable code that add churn without fixing a real error
+            or removing meaningful complexity`(focus)
         when {
             `Dual-seat review was explicitly requested`(focus) ->
                 crossCheck(brief, focus.priorReview)
@@ -87,7 +89,8 @@ actual fun reviewTarget(repository: Path, target: ReviewTarget): Review {
 // syncBoardChanges outside the lock only for its own confirmed edits, including interrupted handoffs.
 internal fun saveDiscussionEvidence(board: Path, focus: ReviewTarget, review: Review): List<SaveReceipt> {
     val resolved = review.`Require a complete review for this target. Defer unauthorized writes. Return acceptance
-        failures to the owner; only independent findings enter Discussion`(board, focus).map { finding ->
+        failures to the owner; drop low-value local micro-optimizations on stable code; only independent
+        real defects or material simplifications enter Discussion`(board, focus).map { finding ->
         val match = board.resolveAcrossPhases(finding, focus.savedNames)
         if (match.writeUncertain) return@map finding.defer()
         val issue = `Subtract effects jointly covered by current plans or verified delivery (including items inside

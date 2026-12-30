@@ -50,6 +50,7 @@ actual fun designAndImplement(intent: Requirement, codebase: Codebase): CodeChan
         // Persist stable internal IDs only (incl. history/audit); parse names at ingress and project at display/context boundaries.
         // Route every storage, cache, and pub/sub key through one scoping primitive (prefix, tenant, or ACL namespace) so no caller leaks raw keys.
         // Prefer replacing superseded concepts and delete zero-caller compatibility wrappers; make invalid/legacy states unrepresentable in types and schema.
+        // For controlled or single-cluster deployments (where pre-cutover backups/snapshots handle rollback), default to one clean hard-cut + migration + retiring old shapes; never ship half-finished default-off write flags, unclosed recovery/cleanup paths, or Unsupported/rejection stopgaps for cross-release old-binary rollback unless explicitly requested.
         // Expose only config knobs justified by scope (do not mirror raw driver internals) and attach them to the owning layer directly (no fictional sub-sections).
         .`close S`()
         // T: reduce protocols to transport semantics (RPC, reverse RPC, subscription, stream offset) and explicit state-machine ops; prefer the underlying driver's native lifecycle primitives over custom reconnect loops.
@@ -82,15 +83,18 @@ actual fun convergeAndVerify(change: CodeChange, scope: Scope, codebase: Codebas
     // 1. Model invariant tests (when requested):
     //    When tests are requested, cover mathematical model (S, T, P) invariants with minimal independently
     //    falsifiable witnesses, not concrete business behavior or literal presentation snapshots.
-    //    Assert real options, wire payloads, or server-side outcomes passed to dependencies—never tautological test helpers that merely restate internal branches.
+    //    Assert real options, wire payloads, or server-side outcomes passed to dependencies—never tautological test helpers that merely restate internal branches, and never build mock backends, fake stores, or fake state machines to re-encode business implementation details in unit tests.
     //    Test cross-store interleavings (pause check-to-write, let each side write first, and settle without writing), compare receipts against durable effects even on error, and exercise earliest expiry/trimming boundaries.
     //    Consolidate repeated fake servers into one shared harness with teardown guards and WaitGroup draining;
     //    use native virtual time (e.g. testing/synctest) for pure in-memory time tests while keeping real sockets and containers outside.
     if (`The assignment includes model tests`(scope))
         change.`apply the selected invariant witnesses`(codebase)
 
-    // 2. Least-privilege real-backend verification (when planned):
-    //    For planned backend verification, use least privilege and the selected positive and negative boundary witnesses.
+    // 2. Black-box system invariants & real-backend verification (when planned/authorized):
+    //    Catch cross-module wiring, migration, and platform-runtime bugs without coupling to internals: drive real built
+    //    artifacts and public external boundaries with least privilege (stub only uncontrollable external services with minimal
+    //    protocol stubs) and assert implementation-independent user-level invariants (never internal types, copy, or call counts).
+    //    Keep the suite thin and focused on high-impact cutover, lifecycle, and cross-process invariants.
     if (`The settled verification plan assigns backend isolation checks`(scope))
         change.`run the assigned backend boundary checks`(scope)
 }

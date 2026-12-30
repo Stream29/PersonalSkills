@@ -15,6 +15,7 @@ actual fun syncBoardChanges(vararg cards: Task) {
     `Reuse confirmed receipts; inspect Git history, index and worktree only for new operation premises, conflicts or unsettled effects (include new cards, both paths of moves and required link edits)`(work)
     if (`Authorized edits remain`(work)) {
         // Isolate owned hunks and preserve unrelated staged and unstaged work. Stop on drift or mixed ownership.
+        // Keep hotfixes based on the live release commit; never bundle unrelated unclosed features or half-finished refactors into one release commit.
         // The board grant does not cover submodule pointers, checklists or other cards.
         if (`Preparing the matching code commit in this checkout`(work)) {
             `Commit the authorized code and saved board changes together once`(work)

@@ -52,9 +52,10 @@ internal suspend fun executeGoals(mandate: Mandate) {
                 `Bind device via devices.selectDevice when present`(op)
             }.filter { it.resourcesAvailable }
             val batch = `Select mutually compatible steps without starvation. Compare delivery time saved
-                across goals against context, handoff, integration and rework costs. Prefer finishing over
-                feeding a bottleneck, but launch independent work that can overlap. No fixed ordering.
-                Use worktrees only when parallel edits need isolation, not for unrequested acceptance; serialize conflicting writes and heavy builds per host and resource.
+                across goals against context, handoff, integration and rework costs. Prefer finishing and
+                closing owned Active cards over claiming new Executable work; cap concurrent Active WIP
+                to prevent cross-card write collisions and context bloat. No fixed ordering.
+                Use isolated branches or worktrees for multi-step refactors and parallel edits until closed (never pollute the releasable mainline working tree or use worktrees for unrequested acceptance); serialize conflicting writes and heavy builds per host and resource.
                 Reserve idle capacity only for a specific competing step with a wake`(enabled, facts)
             val (launches, local) = batch.partition { it.background }
             var progressed = false
@@ -111,6 +112,8 @@ private fun advance(op: Operation): Boolean {
             without writing`(intent) ?: return@withFlock false
         val valid = `Check revision, prerequisites and grants against the saved reservation`(current, intent)
         // What happened is a fact even when it no longer satisfies the plan.
+        // Keep Task State concise: retain current state, blockers, recovery anchors and final deliverables;
+        // replace superseded bookkeeping instead of appending verbose play-by-play logs or full-tree SHA-256 dumps.
         `Record the original call's result or unresolved state in Task State: clear proven non-starts,
             save pending or unknown calls and their wake, or record definite success or failure and actual
             effects against their original version`(current, receipt)
@@ -118,6 +121,7 @@ private fun advance(op: Operation): Boolean {
         `Advance only when the step's condition holds or its planned failure branch applies`(current, receipt)
         // Only calls on the selected script path are children of this run, not every import.
         val children = `Resolve required subtask calls from the selected path`(current)
+        // Code tasks reach Done only after changes are merged into the target branch/tree, never for stranded patches or isolated outputs.
         if (current.script.finished && children.all { it.phase == Phase.Done } &&
             `Deliverables, agreed acceptance and pre-Done handoffs are satisfied; no effects remain unresolved`(current)) {
             current.moveTo(Phase.Done)
