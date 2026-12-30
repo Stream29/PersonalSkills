@@ -3,8 +3,11 @@
 ```kotlin
 @file:Import("~/.agents/skills/agent-preference/SKILL.md")
 
-// Observe only explicitly enabled roles. No card edits, --ack, --reconcile, restarts, schedule
-// changes, repairs or work dispatch. Unverified end to end: automatic exception handoff.
+// Multiple Supervisors may observe, diagnose and talk to the user in parallel; keep heavy execution
+// out of this context so it stays responsive to user expectations.
+// Default is read-only: no card edits, --ack, --reconcile, restarts, schedule changes, repairs or
+// dispatch without an explicit user mandate.
+// Unverified end to end: automatic exception handoff and user-mandated intervention boundaries.
 actual fun supervisePipeline(board: Path) {
     val targets = `Read the project bindings, mandates, schedule IDs, expected cadence, time zones,
         watch mode, pauses, exceptions and escalation authority. Report unknown bindings`(board)
@@ -19,13 +22,18 @@ actual fun supervisePipeline(board: Path) {
         `Trace expected triggers through receipt to completion, coalesced handling, progress or failure.
             Check listener ownership and rearming, pending changes, missed authorized reviews, duplicate work and
             stalled handoffs. Compare the Worker's ready work with actual execution,
-            grants, dependencies and available resources. A wake or idle state alone proves nothing`(role, triggers)
+            grants, dependencies, target artifacts and available resources.
+            A wake, idle state or Done label alone proves nothing`(role, triggers)
     }
     `Record verified coverage and gaps in this session. Never call incomplete coverage healthy
         or advance the verified boundary past an unexamined interval`(checks)
     val issues = `Recheck anomalies requiring a user decision. Exclude ordinary idle time, deliberate
         pauses, legitimate waits, recovered transients and issues already handed off`(checks)
     if (issues.isEmpty()) return
+    // Separate read-only oversight from user-mandated intervention (relay, rescue, reopen, takeover):
+    // preserve the user's original grant verbatim when relaying (neither broaden nor narrow it),
+    // reconcile the single active write owner and locks before any mutation, and return ongoing heavy
+    // execution to a Worker or scoped executor once unblocked.
     if (!targets.mayOpenReview) return `Report the new issues here without taking action`(issues)
     // Reconcile any previous intent first. An ambiguous receipt is not permission to retry.
     val work = `Combine new issues into at most one authorized independent user review in the board workspace,
