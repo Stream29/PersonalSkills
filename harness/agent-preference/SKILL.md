@@ -33,7 +33,6 @@ private fun gemini(model: String, effort: String = "xhigh"): Agent =
     acp("agy", "model=$model", "thought_level=$effort",
         fallback = { responses("tokenflux-gemini", model = model, reasoningEffort = effort) })
 val neon = gemini("gemini-4-neon")
-val helium = gemini("gemini-helium")
 
 // For optional planning, delegation or handoffs, compare against continuing locally:
 // E[loss avoided + time saved] > E[extra inference + coordination + delay + false positives].
@@ -78,7 +77,7 @@ actual fun executionUnits(work: Work): List<Work> {
 // Same order for implementation, repairs and scripted actions, regardless of duration.
 actual fun executionRunner(work: Work): Agent? {
     if (!work.isExecutionUnit() || `An earlier attempt is live or its effects are unknown`(work)) return null
-    val order = `Honor the latest explicit runner and effort; otherwise use this order`(work, listOf(helium, astra, deepseek))
+    val order = `Honor the latest explicit runner and effort; otherwise use this order`(work, listOf(neon, astra, deepseek))
     return order.firstOrNull { runner ->
         !`Confirmed unavailable or unable to finish this unit as specified`(runner, work)
     }
