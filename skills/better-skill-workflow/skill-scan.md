@@ -11,7 +11,7 @@
 // Report window, ledger changes, every unresolved strong user complaint with its traced root cause
 // (or none), and dispatch receipt or reason for stopping here, without prompting.
 // Ledger stays outside git: `${XDG_STATE_HOME:-~/.local/state}/skill-scan/ledger.sqlite3`.
-// Unverified: scheduled human-input/user_note intake, same-day dispatch, lost receipt recovery, threshold drift.
+// Unverified: delivery-target mismatch audit, scheduled human-input/user_note intake, same-day dispatch, lost receipt recovery, threshold drift.
 actual fun inspectDaily(ledgerHost: String, repoRoot: Path, dbPath: Path) {
     // Use SQLite directly on ledgerHost. Check sqlite_schema and unique indexes; stop on a missing
     // or incompatible ledger. Require unique intent_id and at most one reserved/open/unknown row
@@ -39,6 +39,18 @@ actual fun inspectDaily(ledgerHost: String, repoRoot: Path, dbPath: Path) {
     // Link parent_agent_id, actual creation/reuse, child outcome and parent use. A rejected spawn
     // isn't an omission; a required reviewer needn't propose edits. Trace context per agent through
     // handoffs, tool results and compaction. Fetch bodies or pre-window premises only for specific leads.
+    // On same-cause multi-root failures or repeated manual rescues, trace where the fix actually landed
+    // and which version recurred, separating distinct failure causes (e.g. HTTP 502 vs pre-compaction crash).
+    // Never auto-count runtime failures as skill defects or treat ad-hoc rescue steps as general guidance.
+    // For corrections, rescues, reopened cards, Done/delivery claims or post-release recurrences, trace
+    // original scope, contemporaneous grant, executor artifact, integrator receipt, target-tree landing or
+    // equivalent change, required build and follow-up handoff. Separate five commitment levels—candidate/
+    // isolated build, integration, commit/push, release, live deploy—checking only the level promised.
+    // Flag main-tree targets left as patches only, dropped post-freeze follow-ups, missing successors or
+    // unauthorized scope narrowing. Counterexamples: explicitly candidate/design/experiment-only work,
+    // deferred or separately approved work with a tracked successor, or downstream-received/equivalent merges.
+    // Never judge by directory or commit count alone, back-project a fix onto an older release, use reopen
+    // grants to invalidate an earlier scoped settlement, or count bulk reopen scales as independent votes.
     val history = `Connect requests and decisions to tool spans, subagent work, feedback and deliveries`(roots, window)
     // Spot-check (supplements, never replaces, regular coverage; skip roots without matching calls).
     // For each eligible root tree (root and subagents) with in-window Work.CompletedTool.* calls,
