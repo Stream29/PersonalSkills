@@ -11,7 +11,7 @@
 // Report window, ledger changes, every unresolved strong user complaint with its traced root cause
 // (or none), and dispatch receipt or reason for stopping here, without prompting.
 // Ledger stays outside git: `${XDG_STATE_HOME:-~/.local/state}/skill-scan/ledger.sqlite3`.
-// Unverified: delivery-target mismatch audit, scheduled human-input/user_note intake, same-day dispatch, lost receipt recovery, threshold drift.
+// Unverified: rule-drift audit, delivery-target mismatch audit, scheduled human-input/user_note intake, same-day dispatch, lost receipt recovery, threshold drift.
 actual fun inspectDaily(ledgerHost: String, repoRoot: Path, dbPath: Path) {
     // Use SQLite directly on ledgerHost. Check sqlite_schema and unique indexes; stop on a missing
     // or incompatible ledger. Require unique intent_id and at most one reserved/open/unknown row
@@ -66,6 +66,8 @@ actual fun inspectDaily(ledgerHost: String, repoRoot: Path, dbPath: Path) {
     // Anchor omissions to a real decision and its consequence. Record the alternative and counterexample.
     // Don't vote on unknown visibility, ignored rules or necessary boundaries. Check what the skill
     // caused then and whether the gap persists now. Read local logs, kanban/done or artifacts only for leads.
+    // Separate product/runtime/upstream failures from skill defects. Check for global-vs-project rule
+    // drift/contradictions and flag skill or checklist bloat driving context growth or ritual overhead.
     val findings = `Merge corrections, failures and costs with prior evidence by scope:goal:cause;
         check live rules and counterexamples across roots`(history, costs, dbPath, repoRoot)
     if (`Any coverage gap or incomplete review`(window, roots, findings)) return `Report gaps and retain old cursor`()
@@ -127,6 +129,8 @@ actual suspend fun reviewCandidate(intentId: String, dbPath: Path) {
 
     val model = `Model workflow from history (inputs & pos/neg examples, decisions/loops/waits, output contract, side effects, reruns)`(history, existing)
     planToolCalls(model, history)
+    // Merge and condense overlapping rules instead of piling on clauses; never propose default-off
+    // write flags, rejection stopgaps, or ceremonial rituals as fixes.
     val location = `Infer ownership: update existing skill, project .agents/skills, PersonalSkills, or local-only`(model, existing)
     `Explain evidence, counterexamples, preserved strengths, model, and location clearly before asking`(item, model, location)
 

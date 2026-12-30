@@ -68,6 +68,7 @@ actual suspend fun authorSkill(userIntent: String): Path {
             "use AgentScript expect/actual for every public operation, including same-file entries; keep helpers private or internal",
             "one function per case; no wrapper named after the skill; no types, parameters, or helpers the steps do not need",
             "principles and keywords for common sense; spell out only what agents get wrong",
+            "merge and condense overlapping rules instead of appending per-incident clauses; never prescribe default-off write flags, rejection stopgaps, or ceremonial rituals as fixes",
             "constraints stay as narrow as the user stated them",
             "leave authorization to its owner. Do not add permission disclaimers or approval steps to capability guides",
             "mark behavior that has no past run as unverified",

@@ -50,7 +50,7 @@ actual fun designAndImplement(intent: Requirement, codebase: Codebase): CodeChan
         // Persist stable internal IDs only (incl. history/audit); parse names at ingress and project at display/context boundaries.
         // Route every storage, cache, and pub/sub key through one scoping primitive (prefix, tenant, or ACL namespace) so no caller leaks raw keys.
         // Prefer replacing superseded concepts and delete zero-caller compatibility wrappers; make invalid/legacy states unrepresentable in types and schema.
-        // For controlled or single-cluster deployments (where pre-cutover backups/snapshots handle rollback), default to one clean hard-cut + migration + retiring old shapes; never ship half-finished default-off write flags, unclosed recovery/cleanup paths, or Unsupported/rejection stopgaps for cross-release old-binary rollback unless explicitly requested.
+        // For controlled or single-cluster deployments, default to one stop-the-world hard-cut with a paired in-place forward/reverse migration (no default full backup/clone or fake rollback; restore prior replicas if cutover aborts before mutating state) and retire old shapes; never ship half-finished default-off write flags, unclosed recovery/cleanup paths, or Unsupported/rejection stopgaps for cross-release old-binary rollback unless explicitly requested.
         // Expose only config knobs justified by scope (do not mirror raw driver internals) and attach them to the owning layer directly (no fictional sub-sections).
         .`close S`()
         // T: reduce protocols to transport semantics (RPC, reverse RPC, subscription, stream offset) and explicit state-machine ops; prefer the underlying driver's native lifecycle primitives over custom reconnect loops.
