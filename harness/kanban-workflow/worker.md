@@ -12,6 +12,8 @@ actual suspend fun consumeExecutableQueue(board: Path, watch: Boolean) {
         and release constraints (treat an unmet required review as a blocker, not permission to launch it),
         and the user's executor, model and effort on every dispatch or resume`(board, watch)
     // watch adds new goals from the project's Executable feed only. Stop-claiming still permits owned work.
+    // With backlog and zero in-flight work, never wait passively on failed, archived or unowned predecessors;
+    // escalate via the original handoff (no resend/self-decision) and re-check independent settled steps.
     executeGoals(mandate)
 }
 ```

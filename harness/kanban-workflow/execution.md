@@ -27,7 +27,10 @@ internal suspend fun executeGoals(mandate: Mandate) {
                 claiming an Executable card with unsettled design or verification premises or a legacy
                 unresolved gap and return it to planning by filename, version and receipt; in Active, pause
                 only affected steps, keep calls and outputs, and record the gap for the planning owner without
-                moving, replanning or re-asking (approved contract changes and runtime waits are not gaps)`(mandate)
+                moving, replanning or re-asking (approved contract changes and runtime waits are not gaps).
+                Anchor each blocker to its exact step and unblocker state (active vs failed/archived/unowned);
+                no-resend/no-self-decision never means waiting indefinitely on a dead predecessor—escalate it
+                through the original handoff for recovery without resending or deciding on its behalf`(mandate)
             // allows checks scope, current grants and holds per operation. Capacity counts live work,
             // not Active cards. A receipt enables settlement, not another launch.
             val enabled = facts.operations.filter { op ->
@@ -70,8 +73,12 @@ internal suspend fun executeGoals(mandate: Mandate) {
                 syncBoardChanges(*saved)
             }
             if (progressed) continue
-            // Contention alone is not progress. Arm before rechecking, including on an empty first scan.
+            // Contention, repeated status/mtime checks and watcher ticks are neither progress nor delivery.
+            // With backlog and zero in-flight work or held locks, re-split remaining cards for independent
+            // settled steps (preserving real approval and scope limits, e.g. design-only enqueue) before waiting.
+            // Arm before rechecking, including on an empty first scan.
             val wakes = events.`Cover live calls, inputs, dependencies, resource releases, reservations and open intake.
+                Require each waited blocker to name an active event-producing owner or explicit escalation exit.
                 Use bounded rechecks for contention without release events. Drop obsolete subscriptions`(facts)
             if (`Inputs changed or an unreserved step or unit can run now; recheck actual locks and capacity`(facts, wakes)) continue
             `Record changed deliveries and blockers (including any with no wake source) in the existing handoff for the parent to pull`(facts)
