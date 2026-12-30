@@ -25,9 +25,9 @@ expect fun selectPipelineEntries(work: Work): List<Pair<Path, String>>
 expect suspend fun produceChanges(board: Path, watch: Boolean = false)
 
 // actual: issue-scan.md
-// An assigned scan selects and reviews one behavior or bounded invariant slice.
-// Use reviewTarget for an assigned target.
-expect fun scanNextBehavior(repository: Path, board: Path, history: Path)
+// structureReview: one structural simplification for human review, or none. No automatic cards.
+// Omit for the existing evidence-to-Discussion workflow. A named target goes to reviewTarget.
+expect fun scanNextBehavior(repository: Path, board: Path, history: Path, structureReview: Boolean = false)
 expect fun reviewTarget(repository: Path, target: ReviewTarget): Review
 
 // actual: planner.md

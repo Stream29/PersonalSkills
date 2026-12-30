@@ -5,18 +5,26 @@
 @file:Import("delivery.md")
 @file:Import("~/.agents/skills/agent-preference/SKILL.md")
 
-// Under an explicit scan mandate, select and review one behavior.
-// A scheduled run must match its repository, scope and cadence.
-// A specified target goes directly to reviewTarget.
-// Write only the assigned external history, its lock and authorized Discussion cards.
-actual fun scanNextBehavior(repository: Path, board: Path, history: Path) {
+// One behavior or bounded invariant per run. A specified target goes directly to reviewTarget.
+// Both modes share the external history (missing means empty), lock, source selection and review.
+actual fun scanNextBehavior(repository: Path, board: Path, history: Path, structureReview: Boolean) {
     val lock = history.sibling(".${history.name}.issue-scan.lock")
     val written = lock.tryWithExclusiveDirectory(currentRun, reclaimOnlyIfOwnerFinished = true) {
         val notes = history.forRepository(repository)
-        val pending = `Recover earlier reserved effects and saved handoffs from prior receipts and saved names;
-            require the same owned Discussion edits, not just a matching issue`(notes, board)
+        val pending = if (structureReview) emptyList() else
+            `Recover earlier reserved effects and saved handoffs from prior receipts and saved names;
+                require the same owned Discussion edits, not just a matching issue`(notes, board)
         if (!`Human mandate covers this repository, scope and scan cadence`())
             return@tryWithExclusiveDirectory pending
+        if (structureReview) {
+            // A change of mode does not authorize draining the old card queue.
+            `Reconcile old card receipts read-only. Carry forward open reviews and user decisions, not card quotas`(notes, board)
+            if (`An interrupted review-session handoff exists`(notes)) {
+                `Recover only that intent by original creation and first-message receipts, including archived roots.
+                    Update the same record and report its session or gap. Silence is not proof of noncreation; never resend`(notes)
+                return@tryWithExclusiveDirectory emptyList()
+            }
+        }
         val past = notes.`Use prior notes and cards as evidence, not templates. Later corrections replace earlier conclusions`(
             board.changedEvidence(notes.linkedCards))
         val focus = past.resumeUnblockedWork(board, neon) ?: run {
@@ -26,20 +34,45 @@ actual fun scanNextBehavior(repository: Path, board: Path, history: Path) {
                 "B" to repository.`Find recent large changes, high-churn scopes or prior scopes reopened by source changes since baseline`(past.completed, exclude = active),
                 "C" to repository.`Pick one bounded cross-module invariant slice (isolation, resource/cancel cleanup, recovery/idempotency, storage/projection or duplicate rules)`(exclude = active),
             )
-            pools.`Rotate eligible pools A->B->C without starving independent mechanisms; cool down a module after two consecutive rounds.
-                Pin one complete behavior or bounded invariant slice with the largest real error or removable maintenance saving after new glue;
-                discount repeats of recent local wins`(past)
-                ?: return@tryWithExclusiveDirectory pending
+            pools.`Pin one complete behavior or bounded invariant before first review. Discount repeated local wins.
+                For structureReview maximize the independent rules, state or handoffs a simpler model could
+                remove after new machinery. Use pool rotation and module cooldown only to break ties.
+                Otherwise rotate A->B->C, cool down a module after two consecutive rounds and prefer
+                the largest real error or net maintenance saving`(past, structureReview)
+        } ?: run {
+            if (structureReview) notes.`Briefly record why no new scope qualified`()
+            return@tryWithExclusiveDirectory pending
         }
 
-        val review = reviewTarget(repository, focus)
+        // Compression means fewer independent facts to maintain for the same observable behavior.
+        val target = if (structureReview) focus.`Include this objective in the brief and reuse key:
+            Compare today's model with a smaller one, from entry through persistence, recovery and consumption.
+            Which state is derivable, which steps form one transition, which cases follow from one invariant?
+            Show what can disappear, then try to refute it with two histories the new model cannot distinguish.
+            Bugs are clues, not the deliverable. Neither extracting a helper nor cutting lines proves a gain`()
+        else focus
+        val review = reviewTarget(repository, target)
+        val lesson = review.`Which obligation disappeared or proved necessary? Credit only a prior cause and effect, not card count or incidental wins`(
+            past.applicablePredictionFor(focus))
+        val next = review.`Predict a removable rule or state in an independent unseen behavior and what would refute it. Change direction after repeated local savings`(past)
+        if (structureReview) {
+            // The scanner owns selection and handoff, never the human decision or a Discussion write.
+            val pick = if (!review.complete) null else review.`Compare only source-backed structural alternatives
+                challenged by both independent seats on this revision, including one-sided proposals.
+                Subtract joint coverage across all five phases, including grouped cards, prior reviews and live work.
+                Honor holds and rejections. Pick at most one thesis by net complexity removed after migration,
+                compatibility and operating costs. If none merits the user's attention, stop at history`(board, past)
+            val entry = notes.`Record one run: scope, paths, pool, revision, reviewer receipts, lesson and next lead.
+                Keep incomplete reviews resumable; otherwise record the thesis or why none qualified.
+                No queue of runners-up`(focus, review, lesson, next, pick)
+            if (pick != null) presentStructure(pick, entry)
+            return@tryWithExclusiveDirectory emptyList()
+        }
+
         val mayWrite = `The current mandate permits Discussion writes`()
         val cards = if (review.complete && mayWrite) saveDiscussionEvidence(board, focus, review) else emptyList()
         val deferred = if (mayWrite) cards.deferred else emptyList()
         val completed = review.complete && (!mayWrite || cards.allConfirmed)
-        val lesson = review.`Which obligation disappeared or proved necessary? Credit only a prior cause and effect, not card count or incidental wins`(
-            past.applicablePredictionFor(focus))
-        val next = review.`Predict a removable rule or state in an independent unseen behavior and what would refute it. Change direction after repeated local savings`(past)
         notes.`Append once, even without a card. Keep the lesson, seed pool, scope paths, baseline revision, finding-to-card map and unhanded-off findings`(
             focus.entry, focus.seedPool, focus.paths, review.revision, lesson, next, cards.findingMap,
             reviewers = review.assignmentReceipts, pending = review.blockers + deferred,
@@ -47,6 +80,26 @@ actual fun scanNextBehavior(repository: Path, board: Path, history: Path) {
         `Combine pending and confirmed Discussion writes by saved revision; exclude read-only matches and uncertain writes`(pending, cards)
     } ?: return
     syncBoardChanges(*written) // Never include scan history, locks or subsequent Planner changes.
+}
+
+// Independent user dialogue, not a third reviewer or reviewIssue (which requires a bound Planner card).
+// Unverified live: session delivery and interrupted handoff recovery.
+private fun presentStructure(pick: Proposal, entry: HistoryEntry) {
+    val work = `Prepare a named Session in the original workspace. Give it a unique intent ID, board,
+        pinned evidence (file:line), reviewer receipts and this first-message assignment:
+        Show both models on one example, the invariant, what disappears, what must stay distinct,
+        the strongest objection, trade-offs and why this beats the alternatives. Distinguish deductions
+        from observations. Ask the user one concrete question here. The brief itself grants no action.
+        Only if the user explicitly asks for Planner handoff, recheck evidence and all five phases,
+        then hand off this topic once via Discussion. Agreement alone is not that request.
+        Archive yourself only after explicit closure or confirmed handoff with no outstanding work`(pick, entry)
+    if (!entry.`Recheck source, coverage and explicit session grant. Reserve this topic, revision and intent
+            durably before spawn, or record the existing session or blocker and decline`(work)) return
+    val result = `Capture creation and first delivery, including uncertain outcomes, without retry` {
+        spawnSession(targetEnv = work.environment, work = work)
+    }
+    entry.`Save the matching receipts or unresolved intent. Report the session link or gap;
+        never wait for the human decision in the scanner`(result)
 }
 
 // Read-only. The caller owns selection, history and any handoff. No builds, tests, UI or public review.
