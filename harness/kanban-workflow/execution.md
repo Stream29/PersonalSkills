@@ -90,6 +90,11 @@ internal suspend fun executeGoals(mandate: Mandate) {
 
 // One owner until delivery or explicit transfer; the executor can differ. Same short flock by board
 // and stable filename across phases and worktrees. No external work, waits or Git under it.
+// For a shared batch build/check, record reservations, failures and retries once in the batch
+// handoff (not per card); only final card settlement writes back per card under flock.
+// On unchanged-input or narrow-fix retries, reuse the prior baseline and verify only delta paths
+// (skip re-hashing unchanged files or piping docs to /dev/null). Retry failed targets directly on
+// the slot-holding executor when no design or broad edit intervenes, avoiding bookkeeping relays.
 private fun advance(op: Operation): Boolean {
     val task = op.task
     val intent = task.tryWithFlock {
