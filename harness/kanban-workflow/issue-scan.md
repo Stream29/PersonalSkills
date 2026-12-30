@@ -20,17 +20,15 @@ actual fun scanNextBehavior(repository: Path, board: Path, history: Path) {
         val past = notes.`Use prior notes and cards as evidence, not templates. Later corrections replace earlier conclusions`(
             board.changedEvidence(notes.linkedCards))
         val focus = past.resumeUnblockedWork(board, neon) ?: run {
-            val covered = past.completed + past.pending
-            val fresh = repository.`Find one requirement edited in lockstep, parallel implementations of a transition, or state kept in sync with its source`(
-                excludeSameBehavior = covered)
-            val learned = repository.`Transfer prior causes to unseen behaviors, not just adjacent endpoints`(
-                past.leads, board.relevantFixes, excludeSameBehavior = covered,
-                favor = past.predictionsCorroboratedAcrossIndependentBehaviors,
-                avoid = past.disprovedOrRepeatedlyWeakUnlessPremiseChanged)
-            (fresh + learned).filter { it.`Could an independently maintained rule, representation or layer disappear?`() }
-                .`Pick the largest plausible maintenance saving after new glue; prefer fresh mechanisms on ties`()
-                ?: repository.sampleEntries(excludeSameBehavior = covered)
-                    .`Pick a consequential model error or cheaper equivalent; discount repeats of recent local wins`(learned)
+            val active = past.pending + past.completed.`unchanged by git diff, worktree or confirmed premise since baseline revision`(repository, board)
+            val pools = mapOf(
+                "A" to repository.`Transfer failure or regression premises from board observations, real fixes and corroborated leads`(past.leads, board, exclude = active),
+                "B" to repository.`Find recent large changes, high-churn scopes or prior scopes reopened by source changes since baseline`(past.completed, exclude = active),
+                "C" to repository.`Pick one bounded cross-module invariant slice (isolation, resource/cancel cleanup, recovery/idempotency, storage/projection or duplicate rules)`(exclude = active),
+            )
+            pools.`Rotate eligible pools A->B->C without starving independent mechanisms; cool down a module after two consecutive rounds.
+                Pin one complete behavior or bounded invariant slice with the largest real error or removable maintenance saving after new glue;
+                discount repeats of recent local wins`(past)
                 ?: return@tryWithExclusiveDirectory pending
         }
 
@@ -42,7 +40,8 @@ actual fun scanNextBehavior(repository: Path, board: Path, history: Path) {
         val lesson = review.`Which obligation disappeared or proved necessary? Credit only a prior cause and effect, not card count or incidental wins`(
             past.applicablePredictionFor(focus))
         val next = review.`Predict a removable rule or state in an independent unseen behavior and what would refute it. Change direction after repeated local savings`(past)
-        notes.`Append once, even without a card. Keep the lesson, not the investigation`(focus.entry, review.revision, lesson, next, cards.names,
+        notes.`Append once, even without a card. Keep the lesson, seed pool, scope paths, baseline revision, finding-to-card map and unhanded-off findings`(
+            focus.entry, focus.seedPool, focus.paths, review.revision, lesson, next, cards.findingMap,
             reviewers = review.assignmentReceipts, pending = review.blockers + deferred,
             completed = completed)
         `Combine pending and confirmed Discussion writes by saved revision; exclude read-only matches and uncertain writes`(pending, cards)
@@ -86,33 +85,34 @@ actual fun reviewTarget(repository: Path, target: ReviewTarget): Review {
 
 // Only a Producer with a Discussion grant calls this. Save receipts before releasing its history lock;
 // syncBoardChanges outside the lock only for its own confirmed edits, including interrupted handoffs.
-internal fun saveDiscussionEvidence(board: Path, focus: ReviewTarget, review: Review) =
-    review.`Require a complete review for this target. Defer unauthorized writes. Return acceptance
-        failures to the owner; only independent findings enter Discussion`(board, focus)
-        .map { finding ->
-            val match = board.resolveAcrossPhases(finding, focus.savedNames)
-            if (match.writeUncertain) return@map finding.defer()
-            val issue = `Subtract effects jointly covered by current plans or verified delivery, not by title
-                or closure. Keep new evidence and any failure that survives those fixes. Record covering
-                revisions for recheck on change; planned is not delivered`(finding, match)
-            if (issue.isEmpty) return@map match.`Link covering cards read-only`()
-            val target = match.`Find a live card or confirmed write for this remainder, not a related symptom`(issue)
-            if (issue.onlyAddsEvidenceToExistingWork && target?.isEditableUnownedDiscussion != true)
-                return@map issue.defer()
-            // Only a new cause, independent remainder or demonstrated failed fix can reach creation.
-            // Apply the project's naming and provenance rules so the designated Planner can recognize the card.
-            val card = target ?: board.createExclusiveDiscussion(
-                focus.reserveOrReuseUniqueName(issue, board.discussionNamePattern ?: "YYYY-MM-DD-title.md"),
-                scope = `Describe the affected behavior, evidence sources and expected outcome`(issue),
-                script = "`Discuss the problem in Task State`()",
-                state = `Give the planner evidence, not a proposed plan`(
-                    focus.origin, issue.revision, issue.decisiveLines,
-                    issue.`Show one shared change, current maintenance sites, sufficient rule, what disappears and what stays`()
-                        ?: issue.`Show the shortest counterexample or same-branch cost comparison`(),
-                    issue.impact, issue.mustPreserve, match.resolvedPredecessor))
-            if (issue.addsEvidenceTo(card) && card.phase == Phase.Discussion) card.tryWithFlock {
-                `Append only the difference if still an editable unowned Discussion`(issue)
-            }
-            `Consume a conclusive save receipt and revision directly; recover across phases by original filename and reserved identity only on missing receipt, conflict or ambiguous move`(board, card.fileName, issue)
+internal fun saveDiscussionEvidence(board: Path, focus: ReviewTarget, review: Review): List<SaveReceipt> {
+    val resolved = review.`Require a complete review for this target. Defer unauthorized writes. Return acceptance
+        failures to the owner; only independent findings enter Discussion`(board, focus).map { finding ->
+        val match = board.resolveAcrossPhases(finding, focus.savedNames)
+        if (match.writeUncertain) return@map finding.defer()
+        val issue = `Subtract effects jointly covered by current plans or verified delivery (including items inside
+            grouped cards), not by title or closure. Keep new evidence and failures surviving those fixes; planned is not delivered`(finding, match)
+        if (issue.isEmpty) return@map match.`Link covering cards read-only`()
+        val target = match.`Find a live card or confirmed write for this exact finding, not a related symptom`(issue)
+        if (issue.onlyAddsEvidenceToExistingWork && target?.isEditableUnownedDiscussion != true) return@map issue.defer()
+        if (target != null && issue.addsEvidenceTo(target) && target.phase == Phase.Discussion) target.tryWithFlock {
+            `Append only the finding difference if still an editable unowned Discussion`(issue)
         }
+        target?.let { `Consume save receipt and recover across phases on ambiguity`(board, it.fileName, issue) } ?: issue
+    }
+    // Count new findings independently of card count. For grouped scans, isolate distinct user choices or
+    // frozen-contract changes first, then coalesce remaining findings by shared owner, module or write-set
+    // within the assigned card budget; hold overflow groups with full evidence in history for next-run handoff.
+    val buckets = resolved.newFindings.`Group by decision/approval boundary first, then cohesive owner or module
+        within focus.cardBudget; keep caller's one-per-issue default outside grouped scans`(focus)
+    return resolved.existingReceipts + buckets.ready.map { group ->
+        val card = board.createExclusiveDiscussion(
+            focus.reserveOrReuseUniqueName(group, board.discussionNamePattern ?: "YYYY-MM-DD-title.md"),
+            scope = `List affected behavior, evidence sources and per-finding outcomes with stable IDs`(group),
+            script = "`Discuss the problem in Task State`()",
+            state = `Give the planner shared snapshot/review receipts plus per-finding evidence, counterexample or
+                shared-change saving, impact, mustPreserve and resolvedPredecessor`(focus.origin, group))
+        `Consume save receipt and revision; recover across phases by original filename and reserved identity on missing receipt, conflict or ambiguous move`(board, card.fileName, group)
+    } + buckets.overflow.map { it.deferWithEvidence() }
+}
 ```
