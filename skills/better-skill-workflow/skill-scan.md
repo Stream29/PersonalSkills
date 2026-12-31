@@ -62,8 +62,12 @@ actual fun inspectDaily(ledgerHost: String, repoRoot: Path, dbPath: Path) {
     // original_token_count or usage deltas as substitutes. If visibility or token counts are uncertain,
     // report labeled estimates or byte sizes and the limitation, not a percentage.
     history.`Find peak single and paired tool-result shares without loading bodies to rank them.
-        Merge repeated sightings by call. Trace what was needed and used; consider filtering, aggregating
-        or paging in-tool while preserving required evidence, errors and recovery`(roots, window)
+        Merge repeated sightings by call. Compare what was returned with what the decision required:
+        - Full history for one deliverable: fetch the final answer, decisions and failure receipts first.
+        - Blind paging after truncation to find one entry point: locate symbols and references first.
+        - Keep batched reads of specs, diffs and logs; flag only irrelevant output the tool could filter out.
+        Identify what could be omitted without losing required full reads, complete review coverage, errors
+        or recovery evidence. A command, size or truncation alone does not prove waste`(roots, window)
     // Spot-check (supplements, never replaces, regular coverage; skip roots without matching calls).
     // For each eligible root tree (root and subagents) with in-window Work.CompletedTool.* calls,
     // uniformly sample one regardless of outcome or user feedback (covering successful, complaint-free tasks).
