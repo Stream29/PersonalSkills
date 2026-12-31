@@ -221,10 +221,14 @@ private suspend fun planRevision(issue: Task, priorDraft: Proposal): Proposal {
     `Keep the whole card's outcome. Use executionUnits to write small, independently deliverable steps
         into each proposed Task Script without adding a verification task per unit. Supply context, effects,
         resources, dependencies and the chosen approach. Settle design here, never in the executor`(draft, ::executionUnits)
-    if (`Human intent includes isolated verification or E2E acceptance`(issue)) {
+    // Only direct human input counts as verification intent (not an inter-agent handoff, card draft or project gate).
+    // Unverified: planning a card under a project verification gate with no direct human verification intent.
+    if (`Direct human intent includes isolated verification or E2E acceptance`(issue)) {
         `Settle the smallest effective plan: claim, decisive observation,
             reusable evidence, environment, effects, resources, cleanup,
             cost, failure handling and stop conditions`(draft)
+    } else if (`A project gate requires isolated verification or E2E`(issue)) {
+        `Record the unmet gate and its boundary (e.g. before merge or release) without designing unrequested verification or waiving the gate`(draft)
     }
     // Draft/preview/exploration-only mandates stop here; enqueueOnHold stays in full Planning and proceeds to plan review.
     if (`Only a draft, preview or exploration was requested;
@@ -277,11 +281,15 @@ private suspend fun planRevision(issue: Task, priorDraft: Proposal): Proposal {
         even across public APIs or modules. Neither line count nor reviewer count decides.
         Exclude contrary instructions, required individual approval and unapproved frozen changes`(issue, plan)
     // Route or plain enqueue alone never covers missing special approvals. Recheck authority after a reply or revision.
+    // Bundle only choices and special approvals intrinsic to the planned change with same-version enqueue.
+    // Never bundle unrequested isolated verification or E2E as mandatory for code enqueue, or hide verification
+    // scope and cost behind a generic enqueue label. When code enqueue also involves optional or gate-linked
+    // verification, keep one ask that separates baseline enqueue (noting any unmet gate remains blocking) from explicit verification.
     return `Return final text, receipts, route, holds and authority with its source, version and reason.
         Leave no question when every required decision, approval and enqueue basis is covered. Otherwise
         do not enqueue: ask once for the missing items on this complete settled option, naming each
-        concrete consequence and bundling any required choice or special approval with explicit enqueue
-        for the same version. Distinguish route only, revision and deferral. Never ask for held or
+        concrete consequence and bundling only intrinsic required choices or special approvals with explicit
+        enqueue for the same version. Distinguish route only, revision and deferral. Never ask for held or
         already-granted approval, or pre-request Git or production grants outside the agreed delivery`(issue, plan, choice, askRoute, complete, direct)
 }
 
