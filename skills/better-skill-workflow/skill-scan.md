@@ -10,8 +10,10 @@
 // The schedule supplies only the entry call. In inspectDaily never change the repo, commit or push.
 // Report window, ledger changes, every unresolved strong user complaint with its traced root cause
 // (or none), and dispatch receipt or reason for stopping here, without prompting.
+// Report tool-result hotspots separately (or none): agent/commit/part, tool and purpose, size/share,
+// impact and a smaller alternative if feasible. Size alone is not a defect or a vote.
 // Ledger stays outside git: `${XDG_STATE_HOME:-~/.local/state}/skill-scan/ledger.sqlite3`.
-// Unverified: rule-drift audit, delivery-target mismatch audit, scheduled human-input/user_note intake, same-day dispatch, lost receipt recovery, threshold drift.
+// Unverified: tool-result concentration, rule-drift audit, delivery-target mismatch audit, scheduled human-input/user_note intake, same-day dispatch, lost receipt recovery, threshold drift.
 actual fun inspectDaily(ledgerHost: String, repoRoot: Path, dbPath: Path) {
     // Use SQLite directly on ledgerHost. Check sqlite_schema and unique indexes; stop on a missing
     // or incompatible ledger. Require unique intent_id and at most one reserved/open/unknown row
@@ -52,6 +54,16 @@ actual fun inspectDaily(ledgerHost: String, repoRoot: Path, dbPath: Path) {
     // Never judge by directory or commit count alone, back-project a fix onto an older release, use reopen
     // grants to invalidate an earlier scoped settlement, or count bulk reopen scales as independent votes.
     val history = `Connect requests and decisions to tool spans, subagent work, feedback and deliveries`(roots, window)
+    // Reuse incremental keys and size metadata for all Work.CompletedTool.* results, even on success.
+    // For every in-window model request, use only results visible to that root or subagent after
+    // truncation, replay and compaction, including retained earlier results. Group parts by call.
+    // Divide the largest result's tokens and the sum of the two largest distinct results (when present)
+    // by that request's full input tokens, including cached input. Never use window capacity, raw output,
+    // original_token_count or usage deltas as substitutes. If visibility or token counts are uncertain,
+    // report labeled estimates or byte sizes and the limitation, not a percentage.
+    history.`Find peak single and paired tool-result shares without loading bodies to rank them.
+        Merge repeated sightings by call. Trace what was needed and used; consider filtering, aggregating
+        or paging in-tool while preserving required evidence, errors and recovery`(roots, window)
     // Spot-check (supplements, never replaces, regular coverage; skip roots without matching calls).
     // For each eligible root tree (root and subagents) with in-window Work.CompletedTool.* calls,
     // uniformly sample one regardless of outcome or user feedback (covering successful, complaint-free tasks).
