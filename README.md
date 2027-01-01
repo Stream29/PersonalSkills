@@ -6,7 +6,7 @@ My personal skill hub.
 
 - `harness/` — How agents coordinate: delegation, user decisions, task handoffs, and shared project context.
 - `skills/` — How to perform a specific task, such as writing a document, reviewing code, inspecting workflows, or using a tool.
-- `skills/devices/` — One private submodule for device access and local or remote elevation. Initialize it with `git submodule update --init -- skills/devices` before linking skills. Load only the target's guide and, for `sudo` or `run0`, `sudo-permission.md`.
+- `skills/devices/` — One private submodule for device access and local or remote elevation. Initialize it with `git submodule update --init -- skills/devices` before linking skills. When an authorized workspace needs the pinned management materials, run `git -C skills/devices submodule update --init -- DeviceManagement` from the `PersonalSkills` root without recursing; it does not replace the standalone management repository. Load only the target's guide and, for `sudo` or `run0`, `sudo-permission.md`.
 
 Shared skills use `<name>/SKILL.md` for discovery. A shared entry can select several guides without loading the entire directory. When the caller already knows the operation, reference the guide directly, e.g. `~/.agents/skills/development-tools/gradle.md` or `~/.agents/skills/development-conventions/better-mermaid-workflow.md`.
 
