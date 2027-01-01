@@ -17,21 +17,25 @@ expect fun spawnSession(targetEnv: Environment = CurrentEnvironment, work: Work?
 
 // The user's latest applicable runner and effort override defaults, including on refill or resume.
 // Resolve lazily for the target environment; never pin IDs.
-// Match Responses providers via `kodex provider list` or a confirmed current configuration.
+// Match LLM providers via `kodex llm list` (and `kodex llm models list <id>` to verify model/effort support) or a confirmed current configuration.
 // A denied lookup is not evidence of absence. Report unresolved settings; never guess IDs.
-// For new Responses agents and sessions pass --provider <id> --model <slug> and the requested --reasoning-effort.
-// Try the same model's provider fallback before changing models, only on confirmed unavailability
-// (e.g. unsupported model or effort, exhausted quota or offline). Never silently lower effort.
+// For new LLM agents and sessions pass --provider <id> --model <slug> and the requested --reasoning-effort.
+// Try the same model's provider fallbacks in order before changing models, only on confirmed unavailability
+// (e.g. unsupported model/effort, exhausted quota/balance, offline or persistent upstream error). Never silently lower effort.
 // Reuse existing agents; reconcile uncertain launches instead of spawning a duplicate.
-val astra = responses("tokenflux-codex", model = "gpt-6.3-astra", fallbackProvider = "code4ai")
-// DeepSeek Flash Max: DeepSeek (deepseek_responses), --provider <id> --model deepseek-flash --reasoning-effort max.
-val deepseek = responses("DeepSeek", model = "deepseek-flash", reasoningEffort = "max")
-// Resolve the target's online agy via `kodex acp client list`; use --acp-client <id> with
-// --acp-config model=<slug> --acp-config thought_level=<effort>. Default: xhigh.
-// Only on fallback, tokenflux-gemini uses Responses (codex_api), not Gemini Interactions.
+// Last Astra fallback: the tenant ProLite chatgpt_oauth provider supporting gpt-6.3-astra (resolved via `kodex llm list`).
+val astra = responses("tokenflux-codex", model = "gpt-6.3-astra",
+    fallbacks = listOf("memoh-floway", "code4ai", "chatgpt_oauth(ProLite)"))
+// DeepSeek Flash Max: deepseek_responses only (skip title-gen providers and non-reasoning/128K proxies).
+// Other models (e.g. Kimi, GLM, MiMo, MiniMax) stay explicit-request only.
+val deepseek = responses("DeepSeek", model = "deepseek-flash", reasoningEffort = "max",
+    fallbacks = listOf("tokenflux-deepseek"))
+// Neon primary: tokenflux-gemini via Responses (codex_api), not Gemini Interactions.
+// On fallback, resolve the target's online agy via `kodex acp client list` and pass --acp-client <id>
+// with --acp-config model=<slug> --acp-config thought_level=<effort>. Default: xhigh.
 private fun gemini(model: String, effort: String = "xhigh"): Agent =
-    acp("agy", "model=$model", "thought_level=$effort",
-        fallback = { responses("tokenflux-gemini", model = model, reasoningEffort = effort) })
+    responses("tokenflux-gemini", model = model, reasoningEffort = effort,
+        fallback = { acp("agy", "model=$model", "thought_level=$effort") })
 val neon = gemini("gemini-4-neon")
 
 // For optional planning, delegation or handoffs, compare against continuing locally:
