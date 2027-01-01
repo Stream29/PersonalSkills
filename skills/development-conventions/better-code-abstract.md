@@ -78,24 +78,25 @@ actual fun designAndImplement(intent: Requirement, codebase: Codebase): CodeChan
     return change
 }
 
-/** Apply the verification methods selected by the settled assignment. */
+/** Let defects fail loudly in lightweight tests; lighten heavy E2E instead of skipping verification. */
 actual fun convergeAndVerify(change: CodeChange, scope: Scope, codebase: Codebase) {
-    // 1. Model invariant tests (when requested):
-    //    When tests are requested, cover mathematical model (S, T, P) invariants with minimal independently
-    //    falsifiable witnesses, not concrete business behavior or literal presentation snapshots.
+    // 1. Lightweight model invariant tests (default for code changes):
+    //    Cover mathematical model (S, T, P) invariants with minimal independently falsifiable witnesses,
+    //    not concrete business behavior or literal presentation snapshots.
     //    Assert real options, wire payloads, or server-side outcomes passed to dependencies—never tautological test helpers that merely restate internal branches, and never build mock backends, fake stores, or fake state machines to re-encode business implementation details in unit tests.
     //    Test cross-store interleavings (pause check-to-write, let each side write first, and settle without writing), compare receipts against durable effects even on error, and exercise earliest expiry/trimming boundaries.
     //    Consolidate repeated fake servers into one shared harness with teardown guards and WaitGroup draining;
     //    use native virtual time (e.g. testing/synctest) for pure in-memory time tests while keeping real sockets and containers outside.
-    if (`The assignment includes model tests`(scope))
-        change.`apply the selected invariant witnesses`(codebase)
+    if (`Change includes code and wasn't explicitly exempted`(scope))
+        change.`apply and run affected lightweight invariant witnesses`(codebase)
 
-    // 2. Black-box system invariants & real-backend verification (when planned/authorized):
-    //    Catch cross-module wiring, migration, and platform-runtime bugs without coupling to internals: drive real built
-    //    artifacts and public external boundaries with least privilege (stub only uncontrollable external services with minimal
-    //    protocol stubs) and assert implementation-independent user-level invariants (never internal types, copy, or call counts).
-    //    Keep the suite thin and focused on high-impact cutover, lifecycle, and cross-process invariants.
-    if (`The settled verification plan assigns backend isolation checks`(scope))
-        change.`run the assigned backend boundary checks`(scope)
+    // 2. Lightweight black-box system invariants & startup/E2E smoke (default for code changes; heavy/external requires authorization):
+    //    Catch cross-module wiring, startup, migration, and platform-runtime bugs without coupling to internals: drive real
+    //    artifacts and public boundaries with least privilege (stub uncontrollable external services with minimal protocol
+    //    stubs) and assert implementation-independent user-level invariants (never internal types, copy, or call counts).
+    //    Keep the suite fast and lightweight—if E2E is too heavy to run routinely, simplify and lighten the harness instead
+    //    of dropping E2E. Real devices, live external services, heavy isolated environments and production checks still need explicit approval.
+    if (`Change includes code and wasn't explicitly exempted, or heavy verification is authorized`(scope))
+        change.`run lightweight E2E/startup boundary checks (and any explicitly approved heavy checks)`(scope)
 }
 ```

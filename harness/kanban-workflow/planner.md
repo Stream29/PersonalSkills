@@ -200,7 +200,7 @@ private suspend fun planRevision(issue: Task, priorDraft: Proposal): Proposal {
         Return incorporated input IDs. Never infer approval from feedback`(issue, priorDraft)
     if (proposal.needsEvidence) {
         val facts = `Resume or assign read-only Astra for the blocking missing facts only;
-            never run isolated verification or E2E as needsEvidence. Await cited evidence`(astra, proposal)
+            never run heavy/high-side-effect isolated verification, real-device or live-service E2E as needsEvidence. Await cited evidence`(astra, proposal)
         if (!facts.sufficient) return `Return the gap and next step without an action`(proposal, facts)
         `Resolve the affected premises against the evidence`(proposal, facts)
     }
@@ -221,14 +221,16 @@ private suspend fun planRevision(issue: Task, priorDraft: Proposal): Proposal {
     `Keep the whole card's outcome. Use executionUnits to write small, independently deliverable steps
         into each proposed Task Script without adding a verification task per unit. Supply context, effects,
         resources, dependencies and the chosen approach. Settle design here, never in the executor`(draft, ::executionUnits)
-    // Only direct human input counts as verification intent (not an inter-agent handoff, card draft or project gate).
-    // Unverified: planning a card under a project verification gate with no direct human verification intent.
-    if (`Direct human intent includes isolated verification or E2E acceptance`(issue)) {
-        `Settle the smallest effective plan: claim, decisive observation,
+    // Code changes include lightweight unit/invariant tests and lightweight E2E/startup smoke by default;
+    // if existing E2E is too heavy, plan to make it lighter instead of dropping verification.
+    // Heavy/high-side-effect isolation, real-device, live-service or production verification requires direct
+    // human intent (not an inter-agent handoff, card draft or project gate).
+    if (`Code change needs lightweight test/E2E or direct human intent includes heavy/external verification`(issue)) {
+        `Settle the smallest effective plan (lighten heavy E2E rather than skipping it): claim, decisive observation,
             reusable evidence, environment, effects, resources, cleanup,
             cost, failure handling and stop conditions`(draft)
-    } else if (`A project gate requires isolated verification or E2E`(issue)) {
-        `Record the unmet gate and its boundary (e.g. before merge or release) without designing unrequested verification or waiving the gate`(draft)
+    } else if (`A project gate requires heavy/external verification without direct human intent`(issue)) {
+        `Record the unmet gate and its boundary (e.g. before merge or release) without designing unrequested heavy verification or waiving the gate`(draft)
     }
     // Draft/preview/exploration-only mandates stop here; enqueueOnHold stays in full Planning and proceeds to plan review.
     if (`Only a draft, preview or exploration was requested;
@@ -275,16 +277,18 @@ private suspend fun planRevision(issue: Task, priorDraft: Proposal): Proposal {
     val complete = `This exact option has a complete plan and no planning blocker beyond the decision itself`(plan)
     if (!complete) return `Return the planning gap and next step without an action`(plan)
     val direct = !askRoute && !issue.enqueueOnHold && `Apply only the explicit board grant to
-        this whole version (direct never grants isolated verification or E2E, or supplies a settled
-        verification plan). For simple, safe, bloat-free work show the single rule, preserved obligations,
-        bounded effects and why additions are necessary. A shared derivation replacing copies can qualify
-        even across public APIs or modules. Neither line count nor reviewer count decides.
+        this whole version (direct never grants heavy/high-side-effect, real-device, live-service or production
+        verification, or supplies an unsettled heavy verification plan). For simple, safe, bloat-free work show
+        the single rule, preserved obligations, bounded effects and why additions are necessary. A shared derivation
+        replacing copies can qualify even across public APIs or modules. Neither line count nor reviewer count decides.
         Exclude contrary instructions, required individual approval and unapproved frozen changes`(issue, plan)
     // Route or plain enqueue alone never covers missing special approvals. Recheck authority after a reply or revision.
-    // Bundle only choices and special approvals intrinsic to the planned change with same-version enqueue.
-    // Never bundle unrequested isolated verification or E2E as mandatory for code enqueue, or hide verification
-    // scope and cost behind a generic enqueue label. When code enqueue also involves optional or gate-linked
-    // verification, keep one ask that separates baseline enqueue (noting any unmet gate remains blocking) from explicit verification.
+    // Bundle only choices and special approvals intrinsic to the planned change with same-version enqueue (routine
+    // lightweight unit/E2E checks are part of default code delivery).
+    // Never bundle unrequested heavy/high-side-effect, real-device or live-service verification as mandatory for code
+    // enqueue, or hide heavy verification scope and cost behind a generic enqueue label. When code enqueue also involves
+    // optional or gate-linked heavy verification, keep one ask that separates baseline enqueue (noting any unmet gate
+    // remains blocking) from explicit heavy verification.
     return `Return final text, receipts, route, holds and authority with its source, version and reason.
         Leave no question when every required decision, approval and enqueue basis is covered. Otherwise
         do not enqueue: ask once for the missing items on this complete settled option, naming each

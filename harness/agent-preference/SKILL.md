@@ -65,8 +65,9 @@ private fun Work.isExecutionUnit(): Boolean =
     `One bounded outcome with known inputs, dependencies, allowed effects,
         steps, delivery condition and any assigned checks.
         The plan or direct instruction settles the implementation.
-        Isolated verification and E2E acceptance require a verification
-        plan settled through full Planning.
+        Default lightweight unit tests and lightweight E2E/startup smoke are part of code delivery;
+        heavy/high-side-effect isolation, real-device, live-service or production verification
+        requires a verification plan settled through full Planning.
         No investigation, design or independent review remains`(this)
 
 actual fun executionUnits(work: Work): List<Work> {
@@ -115,10 +116,11 @@ actual fun handle(work: Work) {
     }
 
     if (work.isVerification) {
-        if (!`Human authorization covers this verification`(work))
+        // Default lightweight unit tests and lightweight E2E/startup smoke for code changes are covered by the standing mandate.
+        if (!`Standing lightweight-test mandate or explicit human authorization covers this verification`(work))
             return `Report the missing verification mandate`(work)
 
-        if (`Isolation or E2E lacks a full Planning result`(work))
+        if (`Heavy/high-side-effect isolation, real-device, live-service or production verification lacks a full Planning result`(work))
             return `Return the verification design gap to Planning`(work)
 
         if (!`The assigned verification steps are settled`(work))
