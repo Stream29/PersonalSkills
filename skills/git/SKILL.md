@@ -25,6 +25,10 @@ actual fun readGit() {
 
 actual fun commitChanges() {
     if (!`User explicitly requested a commit`()) return
+    // Unverified end to end: default pre-commit code review gate.
+    if (`Commit includes non-doc/board code changes and wasn't explicitly exempted`()) {
+        `Run one fresh-context read-only Astra review on the final diff; resolve blocking defects before committing`()
+    }
     `Collect corresponding kanban cards before committing. Split distinct concerns into coherent commits when practical`()
     // A code commit request includes those cards and their later phase moves.
     `Use syncBoardChanges for the same commit or, across repositories, after confirming the code commit`()

@@ -121,7 +121,7 @@ private fun advance(op: Operation): Boolean {
         `Advance only when the step's condition holds or its planned failure branch applies`(current, receipt)
         // Only calls on the selected script path are children of this run, not every import.
         val children = `Resolve required subtask calls from the selected path`(current)
-        // Code tasks reach Done only after changes are merged into the target branch/tree, never for stranded patches or isolated outputs.
+        // Code tasks reach Done only after changes pass one fresh-context read-only Astra diff review (unless explicitly skipped), are merged into the target branch/tree, and satisfy agreed checks—never for stranded patches or isolated outputs.
         if (current.script.finished && children.all { it.phase == Phase.Done } &&
             `Deliverables, agreed acceptance and pre-Done handoffs are satisfied; no effects remain unresolved`(current)) {
             current.moveTo(Phase.Done)

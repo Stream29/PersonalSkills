@@ -105,8 +105,9 @@ actual fun handle(work: Work) {
             return `Report the missing review mandate`(work)
 
         return `Use the assigned review method; preserve its owner.
-            Use crossCheck only for full plan review or an explicit
-            dual-seat request`(work)
+            Use a single fresh-context read-only Astra seat for default pre-commit/pre-merge
+            code diff review (never same-context self-review). Use crossCheck only for full
+            plan review or an explicit dual-seat request`(work)
     }
 
     if (work.isVerification) {
@@ -149,7 +150,10 @@ actual fun handle(work: Work) {
         on a match. Mark it as assigned execution. Await results, not launch receipts. Reconcile uncertain
         effects before any retry. On confirmed runner failure reselect for the unfinished part only.
         Report blocked units. Return design gaps to Astra, re-split, then integrate returned deliverables
-        against the original scope; reuse applicable results across stages`(
+        against the original scope; reuse applicable results across stages. Before committing or merging
+        code changes (excluding pure docs/board-only edits, unless explicitly skipped), run one
+        fresh-context read-only Astra review on the final diff, resolve blocking defects or return
+        design gaps to Astra, and recheck only the delta`(
         executionUnits(execution), ::executionRunner
     )
 }
@@ -160,7 +164,8 @@ actual fun handle(work: Work) {
  * while the design can still change.
  *
  * Subject carries the plan-review mandate or an explicit request for
- * dual-seat review of this target. Delivery is not a trigger.
+ * dual-seat review of this target. Delivery is not a trigger for dual-seat
+ * crossCheck (default pre-commit/pre-merge code review uses single-seat Astra).
  */
 actual fun crossCheck(subject: Subject, prior: Review?): Review {
     if (!`The subject carries an applicable plan-review or dual-seat mandate`(subject))
