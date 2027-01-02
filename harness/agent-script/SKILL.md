@@ -8,270 +8,126 @@ description: Use to author, plan, and execute structured agent tasks and workflo
 ## Import
 
 ```kotlin
-// The same `@file:Import` syntax carries two different meanings:
-// - Subtask document: this task depends on that task instance. Calling its function
-//   runs it as a blocking call; the subtask records its own state and output.
-// - Skill or its internal guide: stateless definitions. Run them through a subtask, or inline them.
-// For shared skills use ~/.agents/skills/<name>/SKILL.md, or import the known guide directly
-// (e.g. ~/.agents/skills/development-tools/gradle.md). Expand ~ on the executing host.
-// Keep sibling guides relative. Use relative paths for project-specific skills and other task documents.
-// Update import paths when tasks move.
-// Before executing an imported function, read only the documents needed by that entry point (and transitive imports it actually calls), not unrelated file-level imports.
-@file:Import("../executable/2026-11-05-restack-app-tracing.md") // subtask
-@file:Import("~/.agents/skills/checklist-workflow/SKILL.md")  // shared skill
-@file:Import("../../.agents/skills/review-infra/SKILL.md")     // project skill
+// A task import names a specific instance; a skill or guide provides stateless definitions.
+// Expand ~ on the executing host. Use relative paths for project skills, tasks and sibling
+// guides; fix them on moves. Follow only imports the selected operation actually calls.
+@file:Import("~/.agents/skills/ask-user/SKILL.md") // or a known guide directly
+@file:Import("../executable/2026-11-05-build-bindings.md")
 ```
 
 ## Skill exports
 
 ```kotlin
-// Every public top-level Skill declaration (`fun`, `suspend fun`, `object`, `data object`, `class`)
-// has one bodyless `expect` declaration and one `actual` definition.
-// Place `expect` declarations in `SKILL.md` (or an imported `operations.md` index) for entry-level
-// discovery, or in a guide file itself when the operation is scoped to that guide rather than top-level `SKILL.md`.
-// Each `// actual: <file>` applies to the following `expect` declarations until the next group;
-// resolve paths relative to the declaring file, and use `// actual: <current-file>` for same-file bodies.
-// This is AgentScript notation, not a Kotlin build. An `expect` declaration neither loads a guide nor runs it.
-
-// Match the full signature, including receiver, suspend, vararg and return type. Defaults live only
-// on `expect`. For omitted arguments, use the owning declaration's defaults, not a caller's summary.
-// Read just the selected bodies and their guards, imports and cleanup. Stop on missing required inputs,
-// missing or ambiguous implementations, or mismatched signatures.
-// Helpers are `private` (one file) or `internal` (sibling guides). Examples, task scripts, data members
-// and prose-only references are not Skill exports. Do not invent functions to wrap them.
-```
-
-Example (not exports of AgentScript):
-
-```kotlin
-// File: skills/devices/SKILL.md
-// actual: redmi-k90-max.md
-expect data object RedmiK90Max : Device
-
-// File: skills/devices/redmi-k90-max.md
-actual data object RedmiK90Max : Device {
-    fun connect() = sh("ssh -o BatchMode=yes root@redmi-k90-max")
-}
-
-// File: DeviceManagement/checklist/redmi-k90-max-play-integrity.md (guide-scoped export, kept in managing project)
-// actual: redmi-k90-max-play-integrity.md
-expect fun RedmiK90Max.updatePlayIntegrityKeybox(refreshPifIfNeeded: Boolean = true)
-
-actual fun RedmiK90Max.updatePlayIntegrityKeybox(refreshPifIfNeeded: Boolean) = withContext(this) { ... }
+// AgentScript notation, not a Kotlin build. Each public top-level skill function, object
+// (including data object) or class has one bodyless expect and one actual. Declare in
+// SKILL.md, its imported operations.md or the owning guide for guide-local entries.
+// Each "// actual: file" routes the following declarations until the next group, relative
+// to the declaring file (name it for same-file bodies). Discovery neither loads nor runs them.
+// Match the full signature incl. receiver, suspend, type parameters, vararg and result.
+// Only expect supplies defaults. Read the selected body, guards, dependencies and cleanup.
+// Stop on missing inputs, ambiguous/missing implementations or mismatch.
+// Helpers: private within a file, internal across siblings. Examples, members, task scripts
+// and prose references aren't exports. Example pair, not part of this skill:
+//   // actual: sync.md
+//   expect fun Device.sync(force: Boolean = false)
+//   actual fun Device.sync(force: Boolean) = withContext(this) { `Sync`(force) }
 ```
 
 ## Subtask
 
 ```kotlin
-// A subtask is a standalone document defining one function with parameters.
-// The parent calls it like a plain blocking function and receives its deliverable.
-
-// File: kanban/active/2026-11-05-port-c0-libclang-runtime.md (parent)
-@file:Import("../executable/2026-11-05-port-c0a-libclang-bindings.md")
-
-val bindings = PortLibclangBindings(upstream = pinnedUpstream, toolchain = verifiedToolchain)
-`Replace JVM/JNI calls with the Native bindings`(bindings)
-
-// File: kanban/executable/2026-11-05-port-c0a-libclang-bindings.md (subtask)
-fun PortLibclangBindings(upstream: Revision, toolchain: Toolchain): ClangBindings {
-    `Copy the pinned upstream modules, keeping clang.def and Linux conditions`(upstream)
-    `Build clangext and generate Native bindings`(toolchain)
-    return `Hand the pinned KLIB and link dependencies to the parent`()
-}
+// A standalone document defines one parameterized function and owns its state and output.
+val bindings = BuildBindings(revision) // blocks until the subtask returns its deliverable
 ```
 
 ## Skill
 
 ```kotlin
-// Call a skill in one of two ways.
-
-// 1. As a subtask: a subtask document imports the skill, pins its parameters, and calls it.
-//    The parent calls the subtask as usual. Narrow the scope of this run in a trailing comment.
-// File: kanban/executable/2026-11-05-review-pr-44505.md
-@file:Import("../../.agents/skills/review-infra/SKILL.md")
-
-fun ReviewPr44505(pr: String): ReviewReport {
-    val target = InfraPR(url = pr, useParallelExternalModel = false, authorizesMechanicalCIFixes = false)
-    return ReviewInfra(target) // read-only review and report; skip public submission steps
-}
-
-// 2. Inlined: bind omitted defaults from expect and inline the actual body as task code.
-//    Keep the same steps and guards. A task copy is not another Skill export.
-
-// Inlined from ~/.agents/skills/kanban-workflow/execution.md (readiness, not authorization).
-val ready = task.phase == Phase.Executable && task.dependencies.all { it.phase == Phase.Done }
+// Either import and call from a subtask with pinned arguments and scope in a trailing comment,
+// or inline the actual steps and guards with expect defaults. The copy isn't another export.
 ```
 
 ## Subagent Delegation
 
 ```kotlin
-// Hand off a deliverable, its scope and any assigned checks.
-// Keep consecutive steps with the same executor
-// unless parallelism, expertise or required independence warrants another handoff.
-// Join only this scope's children and consume their actual outputs.
+// Delegate scope, deliverable and checks. Keep consecutive work together unless expertise,
+// independence or parallelism warrants a handoff. Join this scope's children and use results.
 coroutineScope {
-    launch { AdaptAppTracing(layer = 7) }
-    launch { AdaptAgentTracing(layer = 7) }
-    `Adapt Workflow tracing to the agreed contract`()
+    launch { BuildApp(bindings) }
+    BuildAgent(bindings)
 }
-`Integrate the returned tracing changes`()
+`Integrate both artifacts`()
 ```
 
 ## Suspend Function
 
 ```kotlin
-// Asking the user and long-running operations of uncertain duration are suspend functions.
-// Park `/*PC*/` on the call. Retain ownership, not a card lock or an idle execution slot.
-// Authorizations and decisions are results of these calls; bind them as values.
-// `askUser` calls the ask-user tool.
-val draft = `Draft the APPROVE text`()
-val question = Question("Submit APPROVE with this text?\n$draft", options = listOf("Approve", "Edit", "Cancel"))
-val authorization = askUser(listOf(question))
-if (authorization.choice == "Approve") {
-    `Submit APPROVE against the reviewed head and retain its receipt`(draft)
-}
+// User questions and uncertain-duration operations suspend. Park /*PC*/ on the call,
+// retaining ownership but not a card lock or idle slot. Bind decisions and grants as values.
+val answer = askUser(questions)
 ```
 
 ## Resource Scope
 
 ```kotlin
-// Scope resources to actual use, including live background work. Release on every exit.
-// Card locks protect only a short read-check-write, never the work or wait.
-`Acquire a worktree for the assigned parallel edit`().use { worktree ->
-    `Apply the settled module change`(worktree)
-}
+// Release on every exit after actual use (including background work). Lock cards only
+// for short read-check-write sections, never across work or waits.
+`Acquire worktree`().use { tree -> `Apply settled change`(tree) }
 ```
 
 ## Error Handling
 
 ```kotlin
-// try/catch expresses failure semantics, not cleanup.
-// Unexpected situation: stop, report to the user, and replan from their decision.
-try {
-    `Merge the verified lower layer and resolve conflicts`(layer)
-} catch (e: Exception) {
-    val question = Question("Unexpected failure: ${e.message}. Completed and remaining scope attached. How to proceed?")
-    val decision = askUser(listOf(question))
-    `Replan the remaining script from the decision`(decision)
-}
-
-// Live-state change: back up first; on confirmed failure restore affected state and rethrow.
-try {
-    `Back up the live configuration`()
-    `Apply the authorized configuration change`()
-} catch (e: ApplyFailed) {
-    `Restore the backup for confirmed affected state`()
-    throw e
-}
+// try/catch specifies failure semantics, not cleanup. On surprise stop, report effects
+// and remaining work, then replan from the user's decision. Back up before live config
+// changes; on confirmed failure restore only affected state and rethrow.
 ```
 
 ## Control Flow
 
 ```kotlin
-// Express decisions and repetition with control flow instead of a linear list of steps.
-when (review.verdict) {
-    Verdict.Approve -> `Merge change`(change)
-    Verdict.RequestChanges -> `Request changes from author`(review.findings)
-}
-for (check in assignedChecks) {
-    `Run the assigned check and record its result`(check)
-}
-for (module in modules) {
-    `Migrate module`(module)
-}
-
-// Guard: refresh external state right before an irreversible or public action,
-// and throw when it drifted from what was reviewed.
-val gates = `Refresh head, discussion, CI, and repository rules`()
-if (gates.head != reviewedHead) throw ReviewOutdated()
-`Submit APPROVE against reviewedHead and retain its receipt`()
-
-// Iterative loops carry an explicit bound.
-for (round in 1..assignedRounds) {
-    val changes = `Refine the requested draft toward the assigned goal`(
-        draft, goal
-    )
-    if (changes.isEmpty()) break
+// Express branches and loops directly; bound iterations. Refresh external facts immediately
+// before irreversible/public effects and throw on drift.
+if (answer.choice == "Approve") {
+    if (`Refresh head, discussion, CI and rules`().differsFrom(reviewed)) throw ReviewOutdated()
+    val receipt = `Submit APPROVE on reviewed head`(reviewed)
 }
 ```
 
 ## Progress
 
 ```kotlin
-// `/*PC*/` sits directly before the current or suspended call; one per active coroutine.
-// Calls before it are done; calls after it are pending.
-// Trailing comments on finished steps record receipts and coverage limits.
-// The trailing comment on `/*PC*/` states why it is parked: what it waits for, or progress so far.
-// Consume a conclusive success. Report a definite failure with no effects.
-// For partial effects, conflict, disconnect or uncertainty, reconcile
-// the original call before resuming only missing work.
-// Acceptance of a call is not its completion.
-`Apply the assigned tracing changes`() // App and Agent changes returned
-/*PC*/`Integrate the Workflow change`() // waiting for its existing assignment
-`Archive and update inbound links`()
-
-// While a subtask runs, the parent's `/*PC*/` stays on the blocking subtask call.
-// The subtask document tracks its own `/*PC*/`; the parent comment summarizes it.
-/*PC*/ReviewPr44505(pr) // waiting for user confirmation (APPROVE "LGTM" + close competing #45714)
-
-// Replan by rewriting pending steps; the script is the living plan.
-
-// Remove the last /*PC*/ only when the script and required children
-// are finished, promised deliverables and agreed acceptance are satisfied,
-// and no effects remain unresolved.
+// One /*PC*/ immediately before each active coroutine's current or suspended call.
+// Earlier steps: receipt and coverage limits. Later steps: pending; rewrite these to replan.
+// While blocked on a subtask, summarize its own position on the parent's call.
+/*PC*/BuildBindings(revision) // waiting for the existing build
+// Use conclusive success; report definite no-effect failure. On partial effects, conflict,
+// disconnect or uncertainty, reconcile the original call and resume only missing work.
+// Acceptance isn't completion. Clear the last marker only after script, required children,
+// deliverables and agreed acceptance finish with no unresolved effects.
 ```
 
 ## Task Scope
 
 ```kotlin
-// Put `# Task Scope` before `# Task Script` on tasks and subtasks.
-// - Context: required sources, entry points and what to read only if needed.
-// - Effects: target objects, operations and expected writes, including files.
-// - Resources: shared or exclusive resources and when they are needed.
-// - Outcome: observable delivery conditions. Name acceptance only when agreed.
-// Keep it short. Include only relevant dimensions; estimate read and write sizes when useful.
-// Scope describes the work, not its authorization or execution history.
+// On tasks and subtasks put # Task Scope before # Task Script. Describe work, not authority
+// or history. Use only relevant dimensions and useful size estimates: Context (sources,
+// entries, conditional reads), Effects (targets, operations, writes/files), Resources
+// (sharing, timing), Outcome (observable delivery; acceptance only as agreed).
 ```
 
 ## Task State
 
 ```kotlin
-// In `# Task State` beside `# Task Script`, keep sourced decisions,
-// rationale and grants (including any verification mandate). Update scope on change.
-// Bind results by variable as they arrive. For recovery keep the owner, outstanding calls and
-// receipts, evidence and its version. Resume from these facts and `/*PC*/`, not a second queue.
-
-// # Task Scope
-// - Context: pinned stack heads and reviewer feedback.
-// - Outcome: a revised plan for the pinned stack.
-//
-// # Task Script
-val pinned = `Pin main and the remote stack heads`()
-val feedback = askUser(listOf(Question("Review docs/plan.md and leave FIXME notes")))
-/*PC*/`Revise the plan from feedback`(pinned, feedback)
-
-// # Task State
-// - pinned: main = 262158cf, top = fb01efbfd5 (26 layers)
-// - feedback:
-//   - "Merge Steps into Control Flow"
-//   - "Scope temporary resources to their actual use"
+// Beside # Task Script, keep sourced decisions, reasons and grants (including verification)
+// in # Task State. Bind results by variable. Resume from owner, outstanding calls, receipts,
+// versioned evidence and /*PC*/, not a second queue. Update scope when it changes.
 ```
 
 ## Execution Context
 
 ```kotlin
-// Run every step that targets another machine, privilege, or workspace inside `withContext`.
-// Elements combine with `+`; steps and subtasks inside inherit the context.
-// Functions never take the environment as a parameter.
-for (device in listOf(Marble, Prague)) {
-    withContext(device + Sudo) {
-        `Back up baseline packages and settings`()
-        `Disable the confirmed telemetry packages`()
-    }
-}
-coroutineScope {
-    launch(RemoteMacBook) { `Produce the requested macOS artifact`() }
-    launch(XiaoxinUbuntu) { `Produce the requested Linux artifact`() }
-}
-`Collect the returned artifacts`()
+// Change machine, privileges or workspace with withContext, not function parameters.
+// Combine elements with +; enclosed steps and subtasks inherit them.
+withContext(device + Sudo) { `Apply authorized change`() }
 ```

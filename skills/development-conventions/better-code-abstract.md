@@ -2,16 +2,11 @@
 
 ```kotlin
 enum class CodeAbstractKeyword {
-    // S: State & Identity
+    // State, transitions, projections
     SingleSourceOfTruth, Entity, ValueObject, Aggregate, AggregateRoot, DomainEvent,
-
-    // T: Transitions & Lifecycles
     ChannelVsRpcSymmetry, StructuredResourceLifecycle, DomainService, ApplicationService,
-
-    // P: Observations & Queries
     FineGrainedQueryableSchema, Repository,
-
-    // Realization: Boundaries, Contracts & Simplicity
+    // Realization
     Domain, BoundedContext, SingleResponsibility, SpecVsImplBoundary, Module, DtoDoPo,
     Partnership, SharedKernel, CustomerSupplier, Conformist,
     AntiCorruptionLayer, OpenHostService, PublishedLanguage, SeparateWays,
@@ -19,84 +14,81 @@ enum class CodeAbstractKeyword {
     ExplicitIntentNoArbitraryDefaults, ZeroPassThroughIndirection,
 }
 
-/** When reading, auditing, or reviewing existing code or PRs, recover its mathematical model first. */
 actual fun understandCodeModel(code: Codebase): MathematicalModel {
-    // Do not read code purely as line-by-line business prose.
-    val model = code.`recover (S, T, P): sets, owners, cardinality, state machine, invariants, dataflow/pub-sub, and boundaries`()
-    // Follow callbacks: which locks, connections or worker slots stay occupied during each external wait?
-    // Distinguish enriching a read from authorizing a write. Moving a guard outside a lock changes what can happen before the write.
-    for (effect in model.`effects coordinated across components`()) {
-        effect.`locate the promised transfer of authority and the destination check; interleave revocation, stale-owner-first writes, and successor settlement without writing`()
-        effect.`trace what queued and active work still needs to settle; compare renewal, expiry, and trimming of every prerequisite`()
+    val model = code.`Recover state (S), transitions (T) and projections (P):
+        sets, owners, cardinality, state machine, invariants, dataflow, subscriptions and boundaries`()
+    for (effect in model.`cross-component effects`()) {
+        // Enriching reads doesn't authorize writes. Moving a check outside a lock opens a race.
+        effect.`Locate authority transfer and destination check. Interleave revocation, stale
+            owner writing first and successor settlement without a write. Trace what queued
+            and active work needs through renewal, expiry and trimming`()
     }
-    // Per deployment, trace producers to actual consumers, shared pools, producer/consumer config parity, and deadlines—including cleanup still running after drain returns.
-    // Surface legacy leaks, misplaced state, ID/name leakage, hidden assembler I/O, defensive splits, and non-transparent PR shifts.
-    model.`identify relevant model leaks and unnecessary complexity within the assigned scope`(code)
+    model.`Per deployment follow producers to actual consumers. Check configuration parity,
+        shared pools, locks, connections and slots held across callback waits, deadlines and
+        cleanup after drain. Flag misplaced or legacy state, leaked names/IDs, hidden assembler
+        I/O, defensive splits, unexplained PR changes and complexity in scope`(code)
     return model
 }
 
-/** Before writing or refactoring code, lock premises, close (S, T, P) and realization, then translate. */
 actual fun designAndImplement(intent: Requirement, codebase: Codebase): CodeChange {
-    // 1. Premises & reuse: check in-repo modules, sibling domains, and mature peers first; reuse invariants, not surplus branches.
     val existing = understandCodeModel(codebase)
-    val scope = `lock real premises, actual scenario count, and supported continuations`(intent, existing)
+    val scope = `Pin premises, real scenario count and supported continuations.
+        Check repo, siblings and mature peers for reusable invariants, not surplus branches`(intent, existing)
+    // Merge states only if enabled actions, observations and promised effects agree now and
+    // on every supported continuation including recovery. Exclude unsolicited features, limits,
+    // defensive permission tables, artificial endpoints and unrequested personal-project redaction.
+    val model = `Derive the minimal behavior; use only relevant concepts`(scope, existing, CodeAbstractKeyword.entries)
 
-    // 2. Quotient behavioral model (S, T, P): apply relevant CodeAbstractKeyword concepts without mechanical over-application.
-    //    Merge behavioral states only if enabled actions, observations, and promised effects agree now and across supported continuations (incl. recovery).
-    //    Drop anything unsupported by `scope`: unsolicited defenses (permission tables, fake boundary policing, personal-project ID redaction),
-    //    arbitrary restrictions, artificial terminal states, and unrequested features.
-    val model = `close minimal behavioral model`(scope, existing, CodeAbstractKeyword.entries)
-        // S: fix lifecycle owner and cardinality; separate client-local, shared domain, and recomputable state.
-        // Persist stable internal IDs only (incl. history/audit); parse names at ingress and project at display/context boundaries.
-        // Route every storage, cache, and pub/sub key through one scoping primitive (prefix, tenant, or ACL namespace) so no caller leaks raw keys.
-        // Prefer replacing superseded concepts and delete zero-caller compatibility wrappers; make invalid/legacy states unrepresentable in types and schema.
-        // For controlled or single-cluster deployments, default to one stop-the-world hard-cut with a paired in-place forward/reverse migration (no default full backup/clone or fake rollback; restore prior replicas if cutover aborts before mutating state) and retire old shapes; never ship half-finished default-off write flags, unclosed recovery/cleanup paths, or Unsupported/rejection stopgaps for cross-release old-binary rollback unless explicitly requested.
-        // Expose only config knobs justified by scope (do not mirror raw driver internals) and attach them to the owning layer directly (no fictional sub-sections).
-        .`close S`()
-        // T: reduce protocols to transport semantics (RPC, reverse RPC, subscription, stream offset) and explicit state-machine ops; prefer the underlying driver's native lifecycle primitives over custom reconnect loops.
-        // Within one store, keep coupled mutations (multi-key writes, state + TTL/metadata) atomic in one server op on its clock with uniform units across sibling ops.
-        // Across stores, show what prevents a stale effect at commit; isolate auxiliary failures and keep shutdown consistent with crash recovery.
-        // Detach shared background, connection, and logger lifecycles from transient caller contexts; bind shutdown via structured cancellation hooks rather than per-call watcher goroutines.
-        // Use bounded jittered backoff on contention retries; keep outer subscription/recovery loops running across non-terminal interruptions (exit only on caller cancel, resource close, or invalid input).
-        .`close T`()
-        // P: derive reads from S along real access paths; if existing indexed queries or narrow read-boundary projections suffice,
-        // add no redundant materialized columns, persisted record types, or history backfills/rebuilds.
-        .`close P`()
-    for (op in model.mutationsBranchingOnLiveState) {
-        // Lost-receipt retries & mid-flight crashes: deduplicate caller-generated idempotency keys before branching;
-        // separate provably-not-sent from unknown-outcome (no speculative replay).
-        op.`close retry and crash invariants`()
-    }
+    model.`S: fix lifecycle owner and cardinality. Separate local, shared and derived state.
+        Persist only stable internal IDs even in history/audit. Resolve names at ingress,
+        project for display/context. Scope storage, cache and pub/sub keys through one primitive.
+        Expose only justified config at its owner, not driver mirrors or invented sections.
+        Exclude invalid and retired states by type and schema`()
+    // Controlled/single cluster: default to one stop-the-world hard cut with paired in-place
+    // forward/reverse migrations, not a full backup, clone or fake rollback. Restore previous
+    // replicas on pre-mutation abort. Retire old shapes; unless requested, no unfinished
+    // default-off write flags, open recovery/cleanup or rejection stubs for old binaries.
 
-    // 3. Realization: public contracts in spec (not impl); batch collection queries along real access paths
-    //    (never map single-item I/O loaders; pure assemblers do zero I/O); apply Realization keywords.
-    //    When implementation collides with a repo naming or policy rule, check whether the rule itself is overbroad before distorting canonical terms or building exemption layers.
-    //    Keep in-memory/fallback implementations aligned with live paths on eviction complexity, numeric width, and nil/zero-receiver guards.
-    val change = model.`factor modular realization and translate directly into code`(CodeAbstractKeyword.entries)
+    model.`T: separate transport (RPC, reverse RPC, subscriptions, offsets) from state operations.
+        Prefer native driver lifecycles. Couple keys, state and TTL/metadata in one atomic server
+        operation on its clock with consistent units. Across stores fence stale commits, isolate
+        auxiliary failures and align shutdown with crash recovery. Own shared jobs, connections
+        and loggers outside transient calls; use structured cancellation, not per-call watchers.
+        Bound contention retries with jitter. Keep subscription/recovery loops alive until
+        caller cancellation, resource closure or invalid input`()
+    for (op in model.mutationsBranchingOnLiveState)
+        op.`Deduplicate caller idempotency keys before branching. Distinguish proven non-send
+            from unknown effects after a crash or lost receipt; never replay on speculation`()
 
-    change.`remove superseded representations and update affected consumers`(scope)
+    model.`P: derive reads from S along actual access paths. Prefer indexed queries or narrow
+        read projections to extra columns, persisted records, backfills or history rebuilds`()
+    val change = model.`Translate directly to modules. Public contracts belong in spec, not impl.
+        Batch collection queries; no per-item loads or I/O in assemblers. Challenge overbroad
+        policies before distorting names or adding exemptions. Match in-memory and fallback
+        behavior on eviction cost, numeric width and nil/zero receivers`(CodeAbstractKeyword.entries)
+    change.`Remove superseded representations and unused compatibility wrappers; migrate consumers`(scope)
     return change
 }
 
-/** Let defects fail loudly in lightweight tests; lighten heavy E2E instead of skipping verification. */
 actual fun convergeAndVerify(change: CodeChange, scope: Scope, codebase: Codebase) {
-    // 1. Lightweight model invariant tests (default for code changes):
-    //    Cover mathematical model (S, T, P) invariants with minimal independently falsifiable witnesses,
-    //    not concrete business behavior or literal presentation snapshots.
-    //    Assert real options, wire payloads, or server-side outcomes passed to dependencies—never tautological test helpers that merely restate internal branches, and never build mock backends, fake stores, or fake state machines to re-encode business implementation details in unit tests.
-    //    Test cross-store interleavings (pause check-to-write, let each side write first, and settle without writing), compare receipts against durable effects even on error, and exercise earliest expiry/trimming boundaries.
-    //    Consolidate repeated fake servers into one shared harness with teardown guards and WaitGroup draining;
-    //    use native virtual time (e.g. testing/synctest) for pure in-memory time tests while keeping real sockets and containers outside.
-    if (`Change includes code and wasn't explicitly exempted`(scope))
-        change.`apply and run affected lightweight invariant witnesses`(codebase)
-
-    // 2. Lightweight black-box system invariants & startup/E2E smoke (default for code changes; heavy/external requires authorization):
-    //    Catch cross-module wiring, startup, migration, and platform-runtime bugs without coupling to internals: drive real
-    //    artifacts and public boundaries with least privilege (stub uncontrollable external services with minimal protocol
-    //    stubs) and assert implementation-independent user-level invariants (never internal types, copy, or call counts).
-    //    Keep the suite fast and lightweight—if E2E is too heavy to run routinely, simplify and lighten the harness instead
-    //    of dropping E2E. Real devices, live external services, heavy isolated environments and production checks still need explicit approval.
-    if (`Change includes code and wasn't explicitly exempted, or heavy verification is authorized`(scope))
-        change.`run lightweight E2E/startup boundary checks (and any explicitly approved heavy checks)`(scope)
+    // Let defects fail loudly in tests. Both layers are routine unless explicitly exempted.
+    if (`Code change not explicitly exempted`(scope)) {
+        change.`Apply and run affected lightweight unit tests: minimal falsifiable S/T/P witnesses,
+            not business cases or presentation snapshots. Check real options, wire payloads or
+            server outcomes; don't reimplement branches in helpers, fake stores or mock backends.
+            Pause between check and write; let each store write first or settle without writing.
+            Compare receipts to durable effects even on error. Exercise earliest expiry/trimming`(codebase)
+        // Share a guarded test-server harness and drain WaitGroups. Use native virtual time for
+        // in-memory tests only; keep sockets and containers outside.
+    }
+    if (`Code change not explicitly exempted or heavy verification authorized`(scope)) {
+        change.`Run lightweight black-box E2E/startup smoke on real artifacts at public boundaries.
+            Cover affected wiring, startup, migration and platform behavior with least privilege
+            and minimal protocol stubs for uncontrollable services. Assert user invariants, not
+            internal types, copy or counts. Lighten costly E2E rather than dropping it`(scope)
+    }
+    // Heavy or high-impact isolation, devices, live services and production follow AGENTS.md.
+    if (`Explicitly approved and planned extra verification`(scope))
+        change.`Run only those checks`(scope)
 }
 ```
