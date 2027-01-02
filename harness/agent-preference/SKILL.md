@@ -23,6 +23,9 @@ expect fun spawnSession(targetEnv: Environment = CurrentEnvironment, work: Work?
 // Try the same model's provider fallbacks in order before changing models, only on confirmed unavailability
 // (e.g. unsupported model/effort, exhausted quota/balance, offline or persistent upstream error). Never silently lower effort.
 // Reuse existing agents; reconcile uncertain launches instead of spawning a duplicate.
+// Long-running orchestration, supervision and multi-step event-waiting loops require a runner confirmed
+// to sustain multi-step tool loops and `await_event` without premature turn termination; if a runner
+// repeatedly stops mid-workflow, fall back or surface the mismatch instead of retrying the same loop.
 // Last Astra fallback: the tenant ProLite chatgpt_oauth provider supporting gpt-6.3-astra (resolved via `kodex llm list`).
 val astra = responses("tokenflux-codex", model = "gpt-6.3-astra",
     fallbacks = listOf("memoh-floway", "code4ai", "chatgpt_oauth(ProLite)"))

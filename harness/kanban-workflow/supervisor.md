@@ -34,6 +34,9 @@ actual fun supervisePipeline(board: Path) {
     // preserve the user's original grant verbatim when relaying (neither broaden nor narrow it),
     // reconcile the single active write owner and locks before any mutation, and return ongoing heavy
     // execution to a Worker or scoped executor once unblocked.
+    // Active user-mandated supervision (unlike a single-pass scheduled check) is unfinished while
+    // delegated subagents or tracked peer roots remain in flight: execute every relay/submit before
+    // reporting, and stay suspended on `await_event` rather than ending the turn.
     if (!targets.mayOpenReview) return `Report the new issues here without taking action`(issues)
     // Reconcile any previous intent first. An ambiguous receipt is not permission to retry.
     val work = `Combine new issues into at most one authorized independent user review in the board workspace,
